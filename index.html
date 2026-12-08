@@ -3013,6 +3013,28 @@
       if (typeof localStorage !== "undefined") localStorage.removeItem(ONLINE_SESSION_KEY);
     } catch { /* ignore */ }
   }
+  function loadOnlineSession() {
+    try {
+      if (typeof localStorage === "undefined") return null;
+      const session = JSON.parse(localStorage.getItem(ONLINE_SESSION_KEY));
+      if (!session) return null;
+      const { code, token } = session;
+      if (typeof code !== "string" || code.length !== 4) return null;
+      if (typeof token !== "string" || token.length === 0) return null;
+      return { code: code.toUpperCase(), token };
+    } catch {
+      return null;
+    }
+  }
+  function restoreOnlineSession() {
+    if ((online.code && online.token) || online.reconnecting) return false;
+    const session = loadOnlineSession();
+    if (!session) return false;
+    online.code = session.code;
+    online.token = session.token;
+    startOnlineReconnect();
+    return true;
+  }
   function showOnlineError(text) {
     const entry = el("onlineEntryError");
     const lobby = el("onlineLobbyError");
@@ -3821,6 +3843,7 @@
     el("onlineScreen").classList.remove("hidden");
     showOnlineEntry();
     focusEl("onlineTitle");
+    restoreOnlineSession();
   };
   // サーバー配信のときだけオンライン入口を出す。Pages 版では hidden のまま。
   // 合図（isServerServed）があればトンネル経由の公開でも出す。

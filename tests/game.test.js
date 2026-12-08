@@ -3359,15 +3359,20 @@ class FakeWebSocket {
 }
 FakeWebSocket.instances = [];
 
-// 再接続テスト用の土台：フェイク WebSocket と location を差し込み、
-// ソケットを開いて部屋を作る。再接続の待ち時間は 0 にする。
-function beginOnlineWithSocket() {
-  const loaded = loadGame({ seedSettings: BASE_SETTINGS });
-  const { FB, elements, localStorage, sandbox } = loaded;
+// 再接続テストではフェイク WebSocket を使い、試し直しの待ち時間を 0 にする。
+function loadOnlineWithFakeSocket(seedStorage) {
+  const loaded = loadGame({ seedSettings: BASE_SETTINGS, seedStorage });
+  const { FB, sandbox } = loaded;
   FakeWebSocket.instances = [];
   sandbox.WebSocket = FakeWebSocket;
   sandbox.location = { protocol: "http:", host: "127.0.0.1:8787", hostname: "127.0.0.1" };
   FB.ONLINE_RECONNECT_DELAYS_MS.splice(0, Infinity, 0, 0, 0, 0);
+  return loaded;
+}
+
+function beginOnlineWithSocket() {
+  const loaded = loadOnlineWithFakeSocket();
+  const { FB } = loaded;
   assert.equal(FB.connectOnline(), true);
   const socket = FakeWebSocket.instances[0];
   assert.equal(socket.url, "ws://127.0.0.1:8787/ws");
@@ -3382,6 +3387,68 @@ function beginOnlineWithSocket() {
   });
   return { ...loaded, socket };
 }
+
+test("オンライン保存セッション：有効な保存値を読み込み、部屋コードを大文字にする", () => {
+  const { FB, localStorage } = loadGame({ seedSettings: BASE_SETTINGS });
+  localStorage.setItem(FB.ONLINE_SESSION_KEY, JSON.stringify({ code: "abCd", token: "token-1" }));
+  assert.deepEqual({ ...FB.loadOnlineSession() }, { code: "ABCD", token: "token-1" });
+});
+
+test("オンライン保存セッション：欠落や不正な保存値を読み込むと null を返す", () => {
+  const { FB, localStorage } = loadGame({ seedSettings: BASE_SETTINGS });
+  assert.equal(FB.loadOnlineSession(), null);
+  for (const value of [
+    "{",
+    JSON.stringify({ code: "ABCD" }),
+    JSON.stringify({ code: "ABCD", token: "" }),
+    JSON.stringify({ code: "ABC", token: "token-1" }),
+  ]) {
+    localStorage.setItem(FB.ONLINE_SESSION_KEY, value);
+    assert.equal(FB.loadOnlineSession(), null, value);
+  }
+});
+
+function beginSavedOnlineReconnect() {
+  const loaded = loadOnlineWithFakeSocket({
+    fakeBloomOnlineSession: JSON.stringify({ code: "ABCD", token: "token-1" }),
+  });
+  const { FB, elements } = loaded;
+  assert.equal(FB.online.code, null);
+  assert.equal(FB.online.reconnecting, false);
+  elements.get("onlineBtn").onclick();
+  assert.equal(FakeWebSocket.instances.length, 1);
+  const socket = FakeWebSocket.instances[0];
+  assert.deepEqual(socket.sent, []);
+  socket.openSocket();
+  assert.deepEqual(socket.sent.map((message) => JSON.parse(message)), [
+    { type: "reconnect", code: "ABCD", token: "token-1" },
+  ]);
+  return { ...loaded, socket };
+}
+
+test("オンライン保存セッション：オンラインボタンから保存済みのロビーに戻る", () => {
+  const { FB, elements, socket } = beginSavedOnlineReconnect();
+  socket.dispatch("message", { data: JSON.stringify({
+    type: "reconnected", code: "ABCD", token: "token-1", playerId: 0,
+    players: [{ id: 0, name: "ルナ", icon: "🌸", connected: true }],
+    settings: { fakeCount: "random", bomber: "random", difficulty: "normal", discussTimer: "0" },
+  }) });
+  assert.equal(FB.online.reconnecting, false);
+  assert.ok(elements.get("onlineEntry").classList.contains("hidden"));
+  assert.ok(!elements.get("onlineLobby").classList.contains("hidden"));
+  assert.equal(elements.get("onlineRoomCode").textContent, "ABCD");
+});
+
+test("オンライン保存セッション：bad_token で保存値を消して入口に戻る", () => {
+  const { FB, elements, localStorage, socket } = beginSavedOnlineReconnect();
+  socket.dispatch("message", { data: JSON.stringify({ type: "error", error: "bad_token" }) });
+  assert.equal(FB.online.reconnecting, false);
+  assert.equal(FB.online.code, null);
+  assert.equal(localStorage.getItem(FB.ONLINE_SESSION_KEY), null);
+  assert.ok(!elements.get("onlineEntry").classList.contains("hidden"));
+  assert.ok(elements.get("onlineLobby").classList.contains("hidden"));
+  assert.equal(elements.get("onlineEntryError").textContent, "サーバーに再接続できませんでした。コードで参加し直してください。");
+});
 
 test("オンライン再接続：ロビーで切断すると再接続中表示が出て、reconnected でロビーに戻る", () => {
   const { FB, elements } = beginOnlineWithSocket();
