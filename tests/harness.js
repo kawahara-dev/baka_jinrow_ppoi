@@ -246,7 +246,7 @@ function loadGame({ seedSettings, fakeAudio, seedStorage, serverServed } = {}) {
   stageOnlineGhostWalker, runOnlineNightCutinMotion,
   buildOnlineGameViewLogic, buildOnlineDiscussViewLogic, buildOnlineNightCutinsViewLogic,
   isServerServed,
-  ONLINE_SESSION_KEY, ONLINE_RECONNECT_DELAYS_MS,
+  ONLINE_SESSION_KEY, ONLINE_RECONNECT_DELAYS_MS, loadOnlineSession, restoreOnlineSession,
   get online() { return online; },
   renderStats, renderAchievements, CLUMSY_SEER_RATE, showResults, buildHighlights, gameSettings,
   draw, paintSettings, roleHtmlFor, startHandoff, showPnpCover, showPnpRole,
