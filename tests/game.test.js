@@ -1110,6 +1110,15 @@ test("アクセシビリティ: ログは aria-live、設定グループは role
   }
 });
 
+test("共有プレビュー: description と OG メタタグを持つ", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  assert.match(html, /<meta name="description" content="[^"]*正体隠匿[^"]*" \/>/);
+  assert.match(html, /<meta property="og:type" content="website" \/>/);
+  assert.match(html, /<meta property="og:title" content="Fake Bloom[^"]*" \/>/);
+  assert.match(html, /<meta property="og:description" content="[^"]*正体隠匿[^"]*" \/>/);
+  assert.match(html, /<meta name="twitter:card" content="summary" \/>/);
+});
+
 test("CSS 変数監査: var(--x) は :root で定義されているか、要素の style 属性で与えられるものだけ", () => {
   // 2026-11-12 の不具合：.seg button.active が未定義の --accent/--accent2 を参照し、
   // 背景が透明になって白文字が見えなくなっていた（--line も未定義で枠線が出ていなかった）。
