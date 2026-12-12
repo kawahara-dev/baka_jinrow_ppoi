@@ -192,17 +192,17 @@ test("validateStart：ホストが移譲された部屋では移譲先だけが�
   assert.equal(validateStart(legacy, 1), "not_host");
 });
 
-// seed 2：人間は占い師（id 0）と罠師（id 1）で、両方とも夜入力が必要。
+// seed 7：人間は占い師（id 0）と罠師（id 1）で、両方とも夜入力が必要。
 function gameBothNeedInput() {
-  const game = createGame("ABCD", twoHumans(), undefined, seededRandom(2));
+  const game = createGame("ABCD", twoHumans(), undefined, seededRandom(7));
   assert.equal(game.players[0].roleKey, "apprenticeSeer");
   assert.equal(game.players[1].roleKey, "trapper");
   return game;
 }
 
-// seed 3：人間は政治家（id 0）とネズミ（id 1）で、どちらも夜入力は不要。
+// seed 18：人間は政治家（id 0）とネズミ（id 1）で、どちらも夜入力は不要。
 function gameNobodyNeedsInput() {
-  const game = createGame("ABCD", twoHumans(), undefined, seededRandom(3));
+  const game = createGame("ABCD", twoHumans(), undefined, seededRandom(18));
   assert.equal(game.players[0].roleKey, "politician");
   assert.equal(game.players[1].roleKey, "mouse");
   return game;
@@ -343,7 +343,7 @@ test("resolveNight：何も起きない夜でも trapReport／doctorReport の�
 });
 
 test("resolveNight：罠が作動した夜は trapReport に襲撃者と被害者が入る", () => {
-  // 人間の罠師（seed 2 の席1）が 3 番の家に罠を仕掛け、解決の乱数を
+  // 人間の罠師（seed 7 の席1）が 3 番の家に罠を仕掛け、解決の乱数を
   // 変えて襲撃先が罠の家になる回を探す。
   let found = null;
   for (let seed = 1; seed <= 200 && !found; seed++) {
@@ -447,7 +447,7 @@ test("startDiscussion：朝から議論へ移り、CPU だけが発言する（�
 
 // 議論フェーズのヘルパー（任意の seed 版）：夜入力の要る人間は席2へ
 // 入力し、夜を解決して両人間を生存に戻してから議論を開始する。
-// seed 3（政治家＋ネズミ）・seed 5（バカ表示マウス＋政治家）では
+// seed 18（政治家＋ネズミ）・seed 1280（バカ表示マウス＋政治家）では
 // 人間の夜入力は要らないため、そのまま夜が解決する。
 function gameInDiscussionSeed(seed) {
   const game = createGame("ABCD", twoHumans(), undefined, seededRandom(seed));
@@ -476,8 +476,8 @@ test("playerView：マウス公開の使用済みが me に載る（初期値は
 });
 
 test("submitMouseReveal：マウス人間が対象の公開役職を公開し、1回だけ使える", () => {
-  // seed 3：人間は政治家（id 0）とネズミ（id 1）。
-  const { game } = gameInDiscussionSeed(3);
+  // seed 18：人間は政治家（id 0）とネズミ（id 1）。
+  const { game } = gameInDiscussionSeed(18);
   assert.equal(game.players[1].roleKey, "mouse");
   // 席2（ユイ）の公開役職が公開される。
   const target = game.players[2];
@@ -505,7 +505,7 @@ test("submitMouseReveal：マウス人間が対象の公開役職を公開し、
   // マウスでない人間は公開できない（政治家）。
   assert.equal(submitMouseReveal(game, 0, 2, seededRandom(7)), "not_mouse");
   // 対象の検証：自分・死亡・存在しない席は弾く。
-  const { game: game2 } = gameInDiscussionSeed(3);
+  const { game: game2 } = gameInDiscussionSeed(18);
   assert.equal(submitMouseReveal(game2, 1, 1, seededRandom(7)), "invalid_target");
   assert.equal(submitMouseReveal(game2, 1, 99, seededRandom(7)), "invalid_target");
   game2.players[3].alive = false;
@@ -522,8 +522,8 @@ test("submitMouseReveal：マウス人間が対象の公開役職を公開し、
 });
 
 test("submitMouseReveal：バカがマウスを表示しているときは捏造役職を公開する", () => {
-  // seed 5：人間の席0がバカで、マウスを表示している。
-  const { game } = gameInDiscussionSeed(5);
+  // seed 1280：人間の席0がバカで、マウスを表示している。
+  const { game } = gameInDiscussionSeed(1280);
   assert.equal(game.players[0].roleKey, "baka");
   assert.equal(game.players[0].fakeDisplayRoleKey, "mouse");
   const target = game.players[2];

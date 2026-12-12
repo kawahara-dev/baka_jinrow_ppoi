@@ -435,7 +435,7 @@ test("試合中の再接続では reconnected に現在の player view が付く
 });
 
 test("夜：両方の人間が入力するとすぐ nightResolved が届き、個人ログは席ごと", async () => {
-  // seed 2：人間は占い師（id 0）と罠師（id 1）。両方とも夜入力が必要。
+  // seed 144：人間は占い師（id 0）と罠師（id 1）。両方とも夜入力が必要。
   await withServer(async (port) => {
     const { host, guest, hq, gq } = await startTwoPlayerGame(port);
     try {
@@ -471,11 +471,11 @@ test("夜：両方の人間が入力するとすぐ nightResolved が届き、�
       host.close();
       guest.close();
     }
-  }, { random: seededRandom(2), nightTimeoutMs: 5000 });
+  }, { random: seededRandom(144), nightTimeoutMs: 5000 });
 });
 
 test("夜：タイムアウトで未入力は行動しない扱いで解決する", async () => {
-  // seed 1：人間は守り手（id 0）と政治家（id 1）。守り手が送らないまま
+  // seed 4753：人間は守り手（id 0）と政治家（id 1）。守り手が送らないまま
   // 150ms のタイムアウトを迎える。
   await withServer(async (port) => {
     const { host, guest, hq, gq } = await startTwoPlayerGame(port);
@@ -491,11 +491,11 @@ test("夜：タイムアウトで未入力は行動しない扱いで解決す�
       host.close();
       guest.close();
     }
-  }, { random: seededRandom(1), nightTimeoutMs: 150 });
+  }, { random: seededRandom(4753), nightTimeoutMs: 150 });
 });
 
 test("夜：誰も入力がいらない配役では開始直後に解決する", async () => {
-  // seed 3：人間は政治家（id 0）とネズミ（id 1）。開始直後に解決する。
+  // seed 18：人間は政治家（id 0）とネズミ（id 1）。開始直後に解決する。
   await withServer(async (port) => {
     const { host, guest, hq, gq } = await startTwoPlayerGame(port);
     try {
@@ -513,11 +513,11 @@ test("夜：誰も入力がいらない配役では開始直後に解決する",
       host.close();
       guest.close();
     }
-  }, { random: seededRandom(3), nightTimeoutMs: 5000 });
+  }, { random: seededRandom(18), nightTimeoutMs: 5000 });
 });
 
 test("夜入力の検証：部屋なし・試合なし・行動なし・対象外・夜以外は error になる", async () => {
-  // seed 1：人間は守り手（id 0）と政治家（id 1）。
+  // seed 4753：人間は守り手（id 0）と政治家（id 1）。
   await withServer(async (port) => {
     const stray = await connectWs(port);
     try {
@@ -571,11 +571,11 @@ test("夜入力の検証：部屋なし・試合なし・行動なし・対象�
       host.close();
       guest.close();
     }
-  }, { random: seededRandom(1), nightTimeoutMs: 5000 });
+  }, { random: seededRandom(4753), nightTimeoutMs: 5000 });
 });
 
 test("議論：夜明け後に discussionStarted が届き、発言と議論終了で discussionEnded へ進む", async () => {
-  // seed 8：人間は見張り役（id 0）と守り手（id 1）。両方とも夜入力が
+  // seed 623：人間は見張り役（id 0）と守り手（id 1）。両方とも夜入力が
   // 必要で、夜明け後も両方とも生存する（通しで確認済み）。
   await withServer(async (port) => {
     const { host, guest, hq, gq } = await startTwoPlayerGame(port);
@@ -662,11 +662,11 @@ test("議論：夜明け後に discussionStarted が届き、発言と議論終�
       host.close();
       guest.close();
     }
-  }, { random: seededRandom(8), nightTimeoutMs: 5000, discussTimeoutMs: 5000 });
+  }, { random: seededRandom(623), nightTimeoutMs: 5000, discussTimeoutMs: 5000 });
 });
 
 test("マウス公開：人間のマウスが公開すると両方へ mouse が届き、2回目・非マウス・議論外はエラー", async () => {
-  // seed 3：人間は政治家（id 0）とネズミ（id 1）。夜は開始直後に解決し、
+  // seed 18：人間は政治家（id 0）とネズミ（id 1）。夜は開始直後に解決し、
   // 両人間とも生きて議論に入る（通しで確認済み）。
   await withServer(async (port) => {
     const { host, guest, hq, gq } = await startTwoPlayerGame(port);
@@ -686,7 +686,7 @@ test("マウス公開：人間のマウスが公開すると両方へ mouse が�
       const hostMouse = await withTimeout(hq.next(), 2000, "host mouse");
       const guestMouse = await withTimeout(gq.next(), 2000, "guest mouse");
       // 公開される役職は対象の公開役職（同じ seed の配役から求める）。
-      const expectedGame = createGame("ABCD", [{ id: 0 }, { id: 1 }], undefined, seededRandom(3));
+      const expectedGame = createGame("ABCD", [{ id: 0 }, { id: 1 }], undefined, seededRandom(18));
       const expectedRole = getPublicRoleKey(expectedGame.players[2]);
       for (const msg of [hostMouse, guestMouse]) {
         assert.equal(msg.type, "mouse");
@@ -720,11 +720,11 @@ test("マウス公開：人間のマウスが公開すると両方へ mouse が�
       host.close();
       guest.close();
     }
-  }, { random: seededRandom(3), nightTimeoutMs: 5000, discussTimeoutMs: 5000 });
+  }, { random: seededRandom(18), nightTimeoutMs: 5000, discussTimeoutMs: 5000 });
 });
 
 test("マウス公開：バカがマウスを表示しているときは捏造役職が公開され、実役職は漏れない", async () => {
-  // seed 5：人間の席0がバカで、マウスを表示している。夜明け後も生存する。
+  // seed 1280：人間の席0がバカで、マウスを表示している。夜明け後も生存する。
   await withServer(async (port) => {
     const { host, guest, hq, gq } = await startTwoPlayerGame(port);
     try {
@@ -758,11 +758,11 @@ test("マウス公開：バカがマウスを表示しているときは捏造�
       host.close();
       guest.close();
     }
-  }, { random: seededRandom(5), nightTimeoutMs: 5000, discussTimeoutMs: 5000 });
+  }, { random: seededRandom(1280), nightTimeoutMs: 5000, discussTimeoutMs: 5000 });
 });
 
 test("議論：タイマーが切れると全員の discussionDone なしで投票へ進む", async () => {
-  // seed 3：人間は政治家（id 0）とネズミ（id 1）。夜は開始直後に解決する。
+  // seed 18：人間は政治家（id 0）とネズミ（id 1）。夜は開始直後に解決する。
   await withServer(async (port) => {
     const { host, guest, hq, gq } = await startTwoPlayerGame(port);
     try {
@@ -781,11 +781,11 @@ test("議論：タイマーが切れると全員の discussionDone なしで投�
       host.close();
       guest.close();
     }
-  }, { random: seededRandom(3), nightTimeoutMs: 5000, discussTimeoutMs: 150 });
+  }, { random: seededRandom(18), nightTimeoutMs: 5000, discussTimeoutMs: 150 });
 });
 
 test("議論：夜の途中で切断した人間は議論済み扱いになり、残りの人間だけで議論が終わる", async () => {
-  // seed 1：夜はタイムアウト（150ms）で解決し、両人間とも生存する。
+  // seed 4753：夜はタイムアウト（150ms）で解決し、両人間とも生存する。
   // 議論タイマーは既定（なし）なので、切断したゲストを待つと止まる。
   await withServer(async (port) => {
     const { host, guest, hq } = await startTwoPlayerGame(port);
@@ -807,11 +807,11 @@ test("議論：夜の途中で切断した人間は議論済み扱いになり�
     } finally {
       host.close();
     }
-  }, { random: seededRandom(1), nightTimeoutMs: 150 });
+  }, { random: seededRandom(4753), nightTimeoutMs: 150 });
 });
 
 test("議論：夜の途中で切断して議論中に戻ってきた人間は、また議論に参加できる", async () => {
-  // seed 1：夜はタイムアウト（150ms）で解決し、両人間とも生存する。
+  // seed 4753：夜はタイムアウト（150ms）で解決し、両人間とも生存する。
   // 議論タイマーは既定（なし）。
   await withServer(async (port) => {
     const { host, guest, hq, code, guestToken } = await startTwoPlayerGame(port);
@@ -856,11 +856,11 @@ test("議論：夜の途中で切断して議論中に戻ってきた人間は�
       guest.close();
       if (again) again.close();
     }
-  }, { random: seededRandom(1), nightTimeoutMs: 150 });
+  }, { random: seededRandom(4753), nightTimeoutMs: 150 });
 });
 
 test("議論の検証：夜フェーズ中の talk・discussionDone は not_discussion になる", async () => {
-  // seed 1：人間は守り手（id 0）と政治家（id 1）。
+  // seed 4753：人間は守り手（id 0）と政治家（id 1）。
   await withServer(async (port) => {
     const { host, guest, hq, gq } = await startTwoPlayerGame(port);
     try {
@@ -875,7 +875,7 @@ test("議論の検証：夜フェーズ中の talk・discussionDone は not_disc
       host.close();
       guest.close();
     }
-  }, { random: seededRandom(1), nightTimeoutMs: 5000, discussTimeoutMs: 5000 });
+  }, { random: seededRandom(4753), nightTimeoutMs: 5000, discussTimeoutMs: 5000 });
 });
 
 test("不正な JSON と未知の type は error になる（接続は維持される）", async () => {
@@ -895,7 +895,7 @@ test("不正な JSON と未知の type は error になる（接続は維持さ�
   });
 });
 
-// 投票フェーズまで進める。seed 1：夜はタイムアウト（150ms）で解決し、
+// 投票フェーズまで進める。seed 4753：夜はタイムアウト（150ms）で解決し、
 // 両人間とも生存する。戻り値は startTwoPlayerGame と同じ形。
 async function driveToVotePhase(port) {
   const { host, guest, hq, gq } = await startTwoPlayerGame(port);
@@ -928,7 +928,7 @@ async function driveToVotePhase(port) {
 }
 
 test("投票：両方の人間が投票すると voteResolved が届き、翌日の夜へ進む", async () => {
-  // seed 1：両人間とも夜を生き延び、2番へ投票すると 2番が追放される。
+  // seed 4753：両人間とも夜を生き延び、2番へ投票すると 2番が追放される。
   await withServer(async (port) => {
     const { host, guest, hq, gq } = await driveToVotePhase(port);
     try {
@@ -961,11 +961,11 @@ test("投票：両方の人間が投票すると voteResolved が届き、翌日
       host.close();
       guest.close();
     }
-  }, { random: seededRandom(1), nightTimeoutMs: 150, discussTimeoutMs: 5000, voteTimeoutMs: 5000 });
+  }, { random: seededRandom(4753), nightTimeoutMs: 150, discussTimeoutMs: 5000, voteTimeoutMs: 5000 });
 });
 
 test("投票：タイムアウトで誰も投票しなくても集計される", async () => {
-  // seed 1：誰も投票しないまま 150ms の投票タイマーが切れると、
+  // seed 4753：誰も投票しないまま 150ms の投票タイマーが切れると、
   // 未入力の人間は CPU と同じ疑念ベースで選んで集計される。
   await withServer(async (port) => {
     const { host, guest, hq, gq } = await driveToVotePhase(port);
@@ -983,11 +983,11 @@ test("投票：タイムアウトで誰も投票しなくても集計される",
       host.close();
       guest.close();
     }
-  }, { random: seededRandom(1), nightTimeoutMs: 150, discussTimeoutMs: 5000, voteTimeoutMs: 150 });
+  }, { random: seededRandom(4753), nightTimeoutMs: 150, discussTimeoutMs: 5000, voteTimeoutMs: 150 });
 });
 
 test("投票：切断した人間は棄権になり、残りの投票で集計が進む", async () => {
-  // seed 1：ゲストが投票中に切断すると棄権扱いになり、ホスト1人の
+  // seed 4753：ゲストが投票中に切断すると棄権扱いになり、ホスト1人の
   // 投票だけで集計される（同数で追放なし）。
   await withServer(async (port) => {
     const { host, guest, hq, gq } = await driveToVotePhase(port);
@@ -1009,11 +1009,11 @@ test("投票：切断した人間は棄権になり、残りの投票で集計�
       host.close();
       guest.close();
     }
-  }, { random: seededRandom(1), nightTimeoutMs: 150, discussTimeoutMs: 5000, voteTimeoutMs: 5000 });
+  }, { random: seededRandom(4753), nightTimeoutMs: 150, discussTimeoutMs: 5000, voteTimeoutMs: 5000 });
 });
 
 test("投票：最後のインポスター追放で gameEnded が届き、結果が開示される", async () => {
-  // seed 8：夜に 2番（バカ）が倒れ、両人間が 4番へ投票すると
+  // seed 15658295：夜に 2番（バカ）が倒れ、両人間が 4番へ投票すると
   // 最後のインポスターが追放されてイノセントの勝利になる。
   await withServer(async (port) => {
     const { host, guest, hq, gq } = await startTwoPlayerGame(port);
@@ -1070,11 +1070,11 @@ test("投票：最後のインポスター追放で gameEnded が届き、結果
       host.close();
       guest.close();
     }
-  }, { random: seededRandom(8), nightTimeoutMs: 5000, discussTimeoutMs: 5000, voteTimeoutMs: 5000 });
+  }, { random: seededRandom(15658295), nightTimeoutMs: 5000, discussTimeoutMs: 5000, voteTimeoutMs: 5000 });
 });
 
 test("夜：夜の解決で決着したら nightResolved のあと gameEnded が届く", async () => {
-  // seed 23：夜のタイムアウト解決で唯一のインポスターが倒れ、
+  // seed 51：夜のタイムアウト解決で唯一のインポスターが倒れ、
   // 議論に入らずそのまま試合終了になる。
   await withServer(async (port) => {
     const { host, guest, hq, gq } = await startTwoPlayerGame(port);
@@ -1099,11 +1099,11 @@ test("夜：夜の解決で決着したら nightResolved のあと gameEnded が
       host.close();
       guest.close();
     }
-  }, { random: seededRandom(23), nightTimeoutMs: 150, discussTimeoutMs: 5000, voteTimeoutMs: 5000 });
+  }, { random: seededRandom(51), nightTimeoutMs: 150, discussTimeoutMs: 5000, voteTimeoutMs: 5000 });
 });
 
 test("投票の検証：夜フェーズ中の vote・自分への投票・死亡者への投票は error になる", async () => {
-  // seed 8：夜に 2番が倒れる。投票フェーズでは 2番と自分への投票が弾かれる。
+  // seed 623：夜に 2番が倒れる。投票フェーズでは 2番と自分への投票が弾かれる。
   await withServer(async (port) => {
     const { host, guest, hq, gq } = await startTwoPlayerGame(port);
     try {
@@ -1137,7 +1137,7 @@ test("投票の検証：夜フェーズ中の vote・自分への投票・死亡
       host.close();
       guest.close();
     }
-  }, { random: seededRandom(8), nightTimeoutMs: 5000, discussTimeoutMs: 5000, voteTimeoutMs: 5000 });
+  }, { random: seededRandom(623), nightTimeoutMs: 5000, discussTimeoutMs: 5000, voteTimeoutMs: 5000 });
 });
 
 test("部屋作成時にホストの初期設定が使われ、roomCreated と roomUpdate に設定が付く", async () => {

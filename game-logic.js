@@ -556,8 +556,9 @@
   // { roleKey, fakeDisplayRoleKey, clumsy }.
   // - fakeCount "random" draws 1 Fake 35% / 2 Fakes 65% (PR #49);
   //   a lone Fake is one of fakeGirl / mimic at random.
-  // - the seer is always in; the other Innocent power roles are drawn
-  //   and about half of games also get the neutral Bomber.
+  // - the seer is always in; the other Innocent roles (including the
+  //   plain villager, so a villager display does not prove the baka)
+  //   are drawn, and about half of games also get the neutral Bomber.
   // - the baka always gets a random Innocent display role, and the seer
   //   is a hidden clumsy individual with CLUMSY_SEER_RATE.
   // `random` is an injectable () => [0,1) source for deterministic tests.
@@ -573,7 +574,7 @@
     const hasBomber = settings.bomber === "random" ? rnd() < 0.5 : settings.bomber === "on";
     const pureSlots = 8 - fakeCount - 1 - (hasBomber ? 1 : 0);
     const drawPool = shuffle(
-      INNOCENT_ROLE_KEYS.filter(k => !["apprenticeSeer", "villager"].includes(k)),
+      INNOCENT_ROLE_KEYS.filter(k => k !== "apprenticeSeer"),
       rnd
     );
     const pureRoles = ["apprenticeSeer", ...drawPool.slice(0, Math.max(0, pureSlots - 1))];

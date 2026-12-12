@@ -204,7 +204,7 @@ function assertGameEnded(ended, day, winnerFaction) {
 }
 
 test("通し：2人の人間＋CPU 6席で試合が最後まで回り、インポスターが勝つ", async () => {
-  // seed 1：2日目で決着（夜→議論→投票→夜の解決でインポスター勝利）。
+  // seed 3148：2日目で決着（夜→議論→投票→夜の解決でインポスター勝利）。
   await withServer(async (port) => {
     const { hostEnded, guestEnded, hostRecord, guestRecord } = await playFullGame(port);
     assertGameEnded(hostEnded, 2, "インポスター");
@@ -227,11 +227,11 @@ test("通し：2人の人間＋CPU 6席で試合が最後まで回り、イン�
     }
     // 夜の個人ログは席ごと（守り手と政治家で違う）。
     assert.notEqual(hostRecord.views.length, 0);
-  }, { random: seededRandom(1), nightTimeoutMs: 150, discussTimeoutMs: 150, voteTimeoutMs: 150 });
+  }, { random: seededRandom(3148), nightTimeoutMs: 150, discussTimeoutMs: 150, voteTimeoutMs: 150 });
 });
 
 test("通し：2人の人間＋CPU 6席で試合が最後まで回り、イノセントが勝つ", async () => {
-  // seed 6：2日目で決着（インポスター追放でイノセント勝利）。
+  // seed 3：2日目で決着（インポスター追放でイノセント勝利）。
   await withServer(async (port) => {
     const { hostEnded, guestEnded, hostRecord, guestRecord } = await playFullGame(port);
     assertGameEnded(hostEnded, 2, "イノセント");
@@ -240,11 +240,11 @@ test("通し：2人の人間＋CPU 6席で試合が最後まで回り、イノ�
     for (const record of [hostRecord, guestRecord]) {
       assertNoSecrets(record);
     }
-  }, { random: seededRandom(6), nightTimeoutMs: 150, discussTimeoutMs: 150, voteTimeoutMs: 150 });
+  }, { random: seededRandom(3), nightTimeoutMs: 150, discussTimeoutMs: 150, voteTimeoutMs: 150 });
 });
 
 test("回帰：人間2人とも死亡した夜明けの議論は、タイマーなしでもすぐ投票へ進む", async () => {
-  // seed 2：2日目の夜明け時点で人間2人とも死亡している。議論タイマーと
+  // seed 33：2日目の夜明け時点で人間2人とも死亡している。議論タイマーと
   // 投票タイマーは既定（議論はタイマーなし、投票は60秒）にしておく。
   // 修正前は discussionStarted のあと誰も discussionDone を送れず議論が
   // 止まり、仮に議論が終わっても投票は誰も vote を送れず60秒待っていた。
@@ -277,5 +277,5 @@ test("回帰：人間2人とも死亡した夜明けの議論は、タイマー�
     for (const record of [hostRecord, guestRecord]) {
       assertNoSecrets(record);
     }
-  }, { random: seededRandom(2), nightTimeoutMs: 150 });
+  }, { random: seededRandom(33), nightTimeoutMs: 150 });
 });
