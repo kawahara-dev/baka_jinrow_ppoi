@@ -1119,6 +1119,17 @@ test("共有プレビュー: description と OG メタタグを持つ", () => {
   assert.match(html, /<meta name="twitter:card" content="summary" \/>/);
 });
 
+test("アクセシビリティ: prefers-reduced-motion でカットインの顔と役職説明カードも止まる", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  const blocks = [...html.matchAll(/@media \(prefers-reduced-motion: reduce\) \{([\s\S]*?)\n    \}/g)].map((m) => m[1]);
+  const reduced = blocks.join("\n");
+  // .cutin-char は止まっても子の .cutin-face（種類別・自分用・small の各アニメ）は別指定のため、
+  // 明示しないと動き続ける。.role-info-card の bubblePop も同様。
+  assert.match(reduced, /\.cutin-face[,\s]/);
+  assert.match(reduced, /\.role-info-card[,\s]/);
+  assert.match(reduced, /animation: none !important/);
+});
+
 test("CSS 変数監査: var(--x) は :root で定義されているか、要素の style 属性で与えられるものだけ", () => {
   // 2026-11-12 の不具合：.seg button.active が未定義の --accent/--accent2 を参照し、
   // 背景が透明になって白文字が見えなくなっていた（--line も未定義で枠線が出ていなかった）。
