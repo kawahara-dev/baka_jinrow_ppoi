@@ -123,27 +123,36 @@ function countRoles(dealt) {
   return counts;
 }
 
-test("dealRoles：8人・バカ1・占い師1・指定通りのインポスター人数とボマー", () => {
-  for (const settings of [
-    { fakeCount: "1", bomber: "off" },
-    { fakeCount: "2", bomber: "off" },
-    { fakeCount: "1", bomber: "on" },
-    { fakeCount: "2", bomber: "on" },
-  ]) {
-    const dealt = Logic.dealRoles(settings, seededRandom(42));
-    assert.equal(dealt.length, 8, "8人分");
-    const counts = countRoles(dealt);
-    assert.equal(counts.baka, 1, "バカは常に1人");
-    assert.equal(counts.apprenticeSeer, 1, "見習い占い師は常に1人");
-    const fakeN = (counts.fakeGirl || 0) + (counts.mimic || 0);
-    assert.equal(fakeN, Number(settings.fakeCount), "インポスター人数は指定通り");
-    if (settings.fakeCount === "1") assert.equal(fakeN, 1);
-    if (settings.fakeCount === "2") assert.equal(counts.fakeGirl, 1, "2人ならフェイクガール");
-    if (settings.fakeCount === "2") assert.equal(counts.mimic, 1, "2人ならなりすまし");
-    assert.equal(counts.bomber || 0, settings.bomber === "on" ? 1 : 0, "ボマーの有無は指定通り");
-    for (const d of dealt) assert.ok(d.roleKey in Logic.ROLES, `${d.roleKey} は有効な役職`);
-    // 役職の合計が8人になる（残りは村ガールで埋まる）。
-    assert.equal(Object.values(counts).reduce((a, b) => a + b, 0), 8);
+test("dealRoles：全設定で配役条件を守り、村ガール表示には本物とバカの両方がいる", () => {
+  for (const fakeCount of ["1", "2", "random"]) {
+    for (const bomber of ["off", "on", "random"]) {
+      const games = 200;
+      const displayedVillagers = new Set();
+      let villagerGames = 0;
+      for (let seed = 0; seed < games; seed++) {
+        const dealt = Logic.dealRoles({ fakeCount, bomber }, seededRandom(seed));
+        const counts = countRoles(dealt);
+        assert.equal(dealt.length, 8);
+        assert.equal(counts.baka, 1);
+        assert.equal(counts.apprenticeSeer, 1);
+        const fakeN = (counts.fakeGirl || 0) + (counts.mimic || 0);
+        if (fakeCount === "random") assert.ok(fakeN === 1 || fakeN === 2);
+        else assert.equal(fakeN, Number(fakeCount));
+        if (fakeN === 2) {
+          assert.equal(counts.fakeGirl, 1);
+          assert.equal(counts.mimic, 1);
+        }
+        if (bomber === "random") assert.ok((counts.bomber || 0) <= 1);
+        else assert.equal(counts.bomber || 0, bomber === "on" ? 1 : 0);
+        if (counts.villager) villagerGames++;
+        for (const player of dealt) {
+          assert.ok(player.roleKey in Logic.ROLES);
+          if (Logic.getPublicRoleKey(player) === "villager") displayedVillagers.add(player.roleKey);
+        }
+      }
+      assert.ok(villagerGames > 0 && villagerGames < games, "本物の村ガールは抽選で登場する");
+      assert.deepEqual(displayedVillagers, new Set(["villager", "baka"]));
+    }
   }
 });
 
