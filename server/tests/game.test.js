@@ -544,8 +544,8 @@ test("submitMouseReveal：バカがマウスを表示しているときは捏造
 
 test("startDiscussion：バカがマウスを表示しているときは捏造役職を公開する", () => {
   // CPU の席2だけを生かし、バカ（マウス表示）にしておく。ほかの CPU は
-  // 死亡扱いにして発言者から外す。乱数を 0 に固定するとマウス公開が
-  // 必ず選ばれ、捏造役職はプールの先頭になる。
+  // 死亡扱いにして発言者から外す。公開判定と役職抽選だけ乱数を 0 にし、
+  // 再抽選するとプールの末尾になるようにする。
   const game = createGame("ABCD", twoHumans(), undefined, seededRandom(3));
   game.phase = "morning";
   for (const p of game.players) {
@@ -554,7 +554,9 @@ test("startDiscussion：バカがマウスを表示しているときは捏造�
   game.players[2].roleKey = "baka";
   game.players[2].fakeDisplayRoleKey = "mouse";
   game.players[2].mouseUsed = false;
-  const events = startDiscussion(game, () => 0);
+  let draws = 0;
+  const events = startDiscussion(game, () => draws++ < 2 ? 0 : 0.999);
+  assert.equal(draws, 2);
   assert.equal(events.length, 1);
   assert.equal(events[0].type, "mouse");
   assert.equal(events[0].speakerId, 2);

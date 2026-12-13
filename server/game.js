@@ -289,9 +289,9 @@ function nightResolvedMessage(game, result, playerId) {
 // （人間の席は発言しない。人数が多いほど CPU の発言は減る）。
 // マウス公開のイベントには公開される役職（publicRoleKey）を付ける
 // （マウスの公開は全員に見える公開情報）。公開する側がバカ（マウス
-// 表示）のときは、ソロの revealMouse と同じくバカ以外の役職から
-// ランダムに1つ選んだ捏造役職を公開する（§8：バカには表示役職だけ
-// が送られるため、本当の役職は知らない。でたらめな公開になる）。
+// 表示）のときは捏造役職になるが、その抽選は planDiscussionTalks が
+// 疑念の更新と一緒に行い、shownRoleKey で渡してくるので、ここでは
+// 再抽選せずそのまま使う（公開内容と疑念を食い違わせないため）。
 // 朝以外では null を返す。戻り値はイベントの配列：
 // { type: "talk", speakerId, text } /
 // { type: "mouse", speakerId, targetId, publicRoleKey }。
@@ -301,16 +301,10 @@ function startDiscussion(game, random) {
   game.discussionDone = new Set();
   const alive = game.players.filter((p) => p.alive);
   const events = planDiscussionTalks(game, alive, { random });
-  const rnd = typeof random === "function" ? random : Math.random;
   return events.map((e) => {
     if (e.type === "mouse") {
-      const speaker = game.players.find((p) => p.id === e.speakerId);
-      const target = game.players.find((p) => p.id === e.targetId);
-      let publicRoleKey = target ? getPublicRoleKey(target) : null;
-      if (speaker && speaker.roleKey === "baka" && target) {
-        const pool = Object.keys(ROLES).filter((k) => k !== "baka");
-        publicRoleKey = pool[Math.floor(rnd() * pool.length)];
-      }
+      // 疑念の更新に使った公開役職をそのまま全員に伝える。
+      const publicRoleKey = e.shownRoleKey;
       return { type: "mouse", speakerId: e.speakerId, targetId: e.targetId, publicRoleKey };
     }
     return { type: "talk", speakerId: e.speakerId, text: e.text };
