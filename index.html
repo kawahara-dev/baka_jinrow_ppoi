@@ -2140,8 +2140,8 @@
   // 公開する役職の決定と公開文言・ログ・カットインの表示生成は共有
   // モジュール（buildRevealMouseView）に切り出し済み。ここでは状態の
   // 更新（使用済み・公開役職・疑念）と DOM への反映だけを行う。
-  function revealMouse(actor, target) {
-    const view = buildRevealMouseViewLogic(actor, target);
+  function revealMouse(actor, target, shownRoleKey) {
+    const view = buildRevealMouseViewLogic(actor, target, { shownRoleKey });
     if (!view) return;
     actor.mouseUsed = true;
     state.revealedRoles[target.id] = view.shownRoleKey;
@@ -2232,7 +2232,7 @@
     for (const e of planDiscussionTalksLogic(state, state.players.filter(p => p.alive))) {
       const speaker = state.players[e.speakerId];
       if (e.type === "mouse") {
-        revealMouse(speaker, state.players[e.targetId]);
+        revealMouse(speaker, state.players[e.targetId], e.shownRoleKey);
       } else {
         sayDialogue(speaker.id, `${speaker.name}：${e.text}`, e.text);
       }

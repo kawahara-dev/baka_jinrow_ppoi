@@ -448,18 +448,18 @@
   // Discussion CPU talk selection (the pure part of morningToDiscussion):
   // decides which CPU players speak in the discussion and what they say.
   // Returns an ordered list of events for the browser to perform:
-  //   { type: "mouse", speakerId, targetId } — reveal the target's role
+  //   { type: "mouse", speakerId, targetId, shownRoleKey } — 公開役職も渡す
   //     (the browser calls revealMouse for it)
   //   { type: "talk", speakerId, text } — a spoken line with {target}
   //     already replaced by the talked-about player's name.
   // No DOM, no logging here; the browser performs revealMouse /
   // sayDialogue per event, in order.
-  // The mouse branch mirrors revealMouse's suspicion update on the target
+  // The mouse branch applies revealMouse's suspicion update on the target
   // (innocent shown: -5, otherwise 8) so later lines in the same
-  // discussion plan against the revealed value, as the original inline
-  // revealMouse call did; the browser re-applies the same update when it
-  // performs the event. A baka mouse shows a random other role, as in
-  // revealMouse (drawn here from the injected random).
+  // discussion plan against the revealed value. The shown role is drawn
+  // here once (a baka mouse shows a random other role) and carried on
+  // the event as shownRoleKey, so the browser / server display exactly
+  // the role the suspicion update was based on, without re-drawing.
   // state: players, mode, humanPlayerIds, playerId, nightReport,
   // lastInvestigation, bombReport. alive: the living players.
   // opts: { random } — injectable () => [0,1) (default Math.random).
@@ -497,7 +497,7 @@
             shownRoleKey = pick(Object.keys(ROLES).filter(k => k !== "baka"));
           }
           tgt.suspicion = ROLES[shownRoleKey].faction === "イノセント" ? -5 : 8;
-          events.push({ type: "mouse", speakerId: p.id, targetId: tgt.id });
+          events.push({ type: "mouse", speakerId: p.id, targetId: tgt.id, shownRoleKey });
           continue;
         }
       }
@@ -693,6 +693,7 @@
     const publicLog = (message) => logs.push({ scope: "public", message });
     state.bombReport = { explodedVictims: [], fizzled: false };
     state.lastInvestigation = {};
+    state.protectedTargets = new Set();
     state.trapTargets = new Set();
     state.trapReport = null;
     state.doctorTargetId = null;
@@ -719,6 +720,8 @@
       .sort((a, b) => priorityOf(a.actor) - priorityOf(b.actor));
 
     const blockedIds = new Set();
+    // 襲撃は妨害されても実行される。追跡と見張りの訪問判定も同じ扱い。
+    const isBlocked = actor => blockedIds.has(actor.id) && actionTypeOf(actor) !== "attack";
     // A lone fake girl's extra block applies at block priority, before
     // any other step resolves.
     if (state.loneFakeAbility?.type === "block") blockedIds.add(state.loneFakeAbility.targetId);
@@ -729,7 +732,7 @@
       const target = step.target;
       const effectiveRoleKey = getEffectiveRoleKey(actor);
       const actionType = actionTypeOf(actor);
-      if (blockedIds.has(actor.id) && actionType !== "attack") {
+      if (isBlocked(actor)) {
         logFor(actor, "誰かに妨害されて、今夜は行動できなかった！");
         if (actor.id === meId) state.humanBlocked = true;
         continue;
@@ -750,7 +753,7 @@
           visitors = Object.entries(state.nightActions)
             .filter(([a, t]) => Number(a) !== actor.id && t === target.id)
             .map(([a]) => state.players[Number(a)])
-            .filter(v => v && v.alive);
+            .filter(v => v && v.alive && !isBlocked(v));
         }
         actor.lastTarget = visitors.length ? visitors[0].id : null;
         logFor(actor, `見張り → ${target.name} を訪れた人：${visitors.length ? visitors.map(v => v.name).join("、") : "なし"}`);
@@ -793,9 +796,9 @@
           visitTarget = rnd() < 0.5 || !others.length ? null : pick(others);
         } else {
           const visitId = state.nightActions[target.id];
-          visitTarget = visitId !== undefined ? state.players[visitId] : null;
+          visitTarget = visitId !== undefined && !isBlocked(target) ? state.players[visitId] : null;
         }
-        if (visitTarget) target.lastTarget = visitTarget.id;
+        actor.lastTarget = visitTarget ? target.id : null;
         logFor(actor, formatActionLog("track", { actor: ROLES[effectiveRoleKey].name, target: target.name, visitTarget: visitTarget?.name }));
       } else if (actionType === "trap") {
         // A baka displaying the trapper sets a trap that never springs.
@@ -939,7 +942,8 @@
   // nightActions は { actorId: targetId }、nightActionTypes は
   // { actorId: "block" | "plant" | "spy" }（ポリス・ボマー・なりすましの
   // 能力種別だけ。resolveNightActions が優先度で使う）。
-  // protectedTargets は守り手が守った先（バカの護衛は入らない）。
+  // protectedTargets は守り手の護衛予定先（バカの護衛は入らない）。
+  // 実際の護衛先は妨害を反映して解決時に再計算される。
   // loneFakeAbility は単独インポスターの追加能力
   // （{ actorId, type: "spy" | "block", targetId }）。
   // 人間の入力（ソロでは自分の選択対象、パス＆プレイでは
@@ -2329,7 +2333,8 @@
     return { items, celebrate: false };
   }
   // マウス公開の表示生成：公開する役職の決定と、公開文言・ログ・
-  // カットインの表示データを返す純粋関数。バカが公開する側だと
+  // カットインの表示データを返す純粋関数。抽選済みの opts.shownRoleKey
+  // があればそれを使う。未指定でバカが公開する側だと
   // バカ以外の役職からランダムに1つ選ぶ（旧版の revealMouse と
   // 同じ）。乱数は opts.random で注入でき、既定は Math.random。
   // shownRoleKey と suspicion（イノセント -5／それ以外 8）は表示の
@@ -2343,7 +2348,9 @@
     if (!actor || !target) return null;
     const rnd = typeof opts.random === "function" ? opts.random : Math.random;
     let shownRoleKey = getPublicRoleKey(target);
-    if (actor.roleKey === "baka") {
+    if (typeof opts.shownRoleKey === "string" && opts.shownRoleKey !== "baka" && Object.hasOwn(ROLES, opts.shownRoleKey)) {
+      shownRoleKey = opts.shownRoleKey;
+    } else if (actor.roleKey === "baka") {
       const pool = Object.keys(ROLES).filter(k => k !== "baka");
       shownRoleKey = pool[Math.floor(rnd() * pool.length)];
     }

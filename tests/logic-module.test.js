@@ -323,6 +323,70 @@ test("formatActionLog：夜・投票・フェーズの文面が従来通り", ()
   assert.equal(Logic.formatActionLog("phaseNightStart", { day: 3 }), "3日目 → 夜 → 開始");
 });
 
+test("resolveNightActions：妨害された守り手は襲撃を防げない", () => {
+  const state = makeNightState(
+    ["police", "guardian", "apprenticeSeer", "fakeGirl"],
+    { 0: 1, 1: 2, 3: 2 }, { protectedTargets: new Set([2]) }
+  );
+  Logic.resolveNightActions(state, state.players, { meId: 1 });
+  assert.equal(state.humanBlocked, true);
+  assert.equal(state.players[2].alive, false);
+  assert.equal(state.nightReport.type, "eliminated");
+  assert.equal(state.protectedTargets.size, 0);
+});
+
+test("resolveNightActions：妨害された守り手は爆弾を不発にできない", () => {
+  const state = makeNightState(
+    ["police", "guardian", "villager"], { 0: 1, 1: 2 },
+    { day: 2, bombs: [{ targetId: 2, explodeDay: 2 }], protectedTargets: new Set([2]) }
+  );
+  Logic.resolveNightActions(state, state.players);
+  assert.equal(state.players[2].alive, false);
+  assert.equal(state.bombReport.fizzled, false);
+  assert.deepEqual(state.bombReport.explodedVictims, [2]);
+});
+
+test("resolveNightActions：追跡係は夜に動いた守り手を記録し、護衛先には疑念を加えない", () => {
+  const state = makeNightState(["apprenticeSeer", "tracker", "guardian"], { 1: 2, 2: 0 });
+  state.players[2].lastTarget = 1;
+  Logic.resolveNightActions(state, state.players, { meId: 0 });
+  assert.equal(state.players[1].lastTarget, 2);
+  assert.equal(state.players[2].lastTarget, 1);
+  assert.equal(state.players[2].suspicion, 0.6);
+  assert.equal(state.players[0].suspicion, 0);
+});
+
+test("resolveNightActions：妨害された守り手を追跡すると訪問先なし", () => {
+  const state = makeNightState(["tracker", "guardian", "police", "villager"], { 0: 1, 1: 3, 2: 1 });
+  state.players[0].lastTarget = 1;
+  const { logs } = Logic.resolveNightActions(state, state.players, { meId: 0 });
+  assert.equal(state.players[0].lastTarget, null);
+  assert.ok(logs.some(e => e.actorId === 0 && e.message.endsWith("訪問先なし")));
+});
+
+test("resolveNightActions：見張りは妨害された調査を除き、妨害された襲撃も訪問に数える", () => {
+  for (const role of ["apprenticeSeer", "fakeGirl", "baka"]) {
+    const state = makeNightState(
+      ["lookout", "guardian", role, "police", "villager"],
+      { 0: 4, 1: 4, 2: 4 }
+    );
+    if (role !== "baka") state.nightActions[3] = 2;
+    const { logs } = Logic.resolveNightActions(state, state.players, { meId: 0 });
+    const visitors = role === "apprenticeSeer" ? [1] : [1, 2];
+    const names = visitors.map(id => state.players[id].name).join("、");
+    assert.equal(logs.find(e => e.actorId === 0).message, `見張り → ${state.players[4].name} を訪れた人：${names}`);
+  }
+});
+
+test("resolveNightActions：バカの捏造追跡は本人に記録し、疑念を加えない", () => {
+  const state = makeNightState(["villager", "baka", "guardian"], { 1: 2 });
+  state.players[1].fakeDisplayRoleKey = "tracker";
+  Logic.resolveNightActions(state, state.players, { random: () => 0.9 });
+  assert.equal(state.players[1].lastTarget, 2);
+  assert.equal(state.players[2].lastTarget, null);
+  assert.equal(state.players[2].suspicion, 0);
+});
+
 test("resolveNightActions：守り手が襲撃を防ぐ／防げなければ脱落する", () => {
   // 防ぐ場合：守り手が襲撃先を守る。
   const guarded = makeNightState(
@@ -824,7 +888,13 @@ test("ブラウザ側の runNight は共有モジュールと同一の対象選�
   // モジュール直接（seed 固定）。
   const { FB: FB1 } = loadGame({ seedSettings: hard });
   const alive1 = script(FB1);
-  const planned = FB1.planNightActionsLogic(FB1.state, alive1, { difficulty: "hard", random: seededRandom(7) });
+  const random = seededRandom(7);
+  const planned = FB1.planNightActionsLogic(FB1.state, alive1, { difficulty: "hard", random });
+  // この seed では守り手が妨害されるので、護衛先は双方とも解決後の状態で比べる。
+  assert.ok(planned.protectedTargets.has(1));
+  Object.assign(FB1.state, planned);
+  Logic.resolveNightActions(FB1.state, alive1, { meId: 0, difficulty: "hard", random });
+  assert.equal(FB1.state.protectedTargets.size, 0);
   // ブラウザの runNight：同じ seed の乱数で回す。
   const { FB: FB2, sandbox } = loadGame({ seedSettings: hard });
   const alive2 = script(FB2);
@@ -837,7 +907,7 @@ test("ブラウザ側の runNight は共有モジュールと同一の対象選�
   assert.equal(JSON.stringify(FB2.state.nightActions), JSON.stringify(planned.nightActions), "runNight とモジュールで nightActions が一致");
   assert.equal(JSON.stringify(FB2.state.nightActionTypes), JSON.stringify(planned.nightActionTypes), "runNight とモジュールで nightActionTypes が一致");
   assert.equal(JSON.stringify(FB2.state.loneFakeAbility), JSON.stringify(planned.loneFakeAbility), "runNight とモジュールで loneFakeAbility が一致");
-  assert.equal(snapSet(FB2.state.protectedTargets), snapSet(planned.protectedTargets), "runNight とモジュールで protectedTargets が一致");
+  assert.equal(snapSet(FB2.state.protectedTargets), snapSet(FB1.state.protectedTargets), "runNight とモジュールで protectedTargets が一致");
   void alive2;
 });
 
@@ -990,6 +1060,27 @@ test("planDiscussionTalks：バカがマウス表示なら公開し、表示役�
   assert.equal(mouse.targetId, 3);
   assert.equal(state.players[1].mouseUsed, true);
   assert.ok([-5, 8].includes(state.players[3].suspicion), "公開後の疑念は -5 か 8");
+});
+
+test("planDiscussionTalks：偽マウスの公開役職と疑念は表示時にも一致する", () => {
+  for (const draw of [0, 0.999]) {
+    const state = makeNightState(["villager", "baka"], {});
+    const [target, actor] = state.players;
+    actor.fakeDisplayRoleKey = "mouse";
+    const draws = [0, draw];
+    const [event] = Logic.planDiscussionTalks(state, state.players, { random: () => draws.shift() });
+    assert.equal(event.type, "mouse");
+    assert.equal(event.shownRoleKey, draw === 0 ? "apprenticeSeer" : "bomber");
+    assert.equal(target.suspicion, Logic.ROLES[event.shownRoleKey].faction === "イノセント" ? -5 : 8);
+    let calls = 0;
+    const view = Logic.buildRevealMouseView(actor, target, {
+      shownRoleKey: event.shownRoleKey,
+      random: () => { calls++; return 0.999 - draw; },
+    });
+    assert.equal(calls, 0);
+    assert.equal(view.shownRoleKey, event.shownRoleKey);
+    assert.equal(view.suspicion, target.suspicion);
+  }
 });
 
 test("planDiscussionTalks：パス＆プレイでは人間の発言はなく CPU 発言数に上限がある", () => {
