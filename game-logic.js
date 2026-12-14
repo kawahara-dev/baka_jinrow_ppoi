@@ -1467,6 +1467,9 @@
   // で共通し、後半の案内文とボタンの文言だけが場面で変わる。未知の kind は
   // 役職確認として扱う。返すのは文言だけで、DOM には触らない純粋関数。
   function buildPnpCoverView(player, { index, kind } = {}) {
+    if (kind === "mouse") {
+      return { coverText: "🐭 マウス能力を使う人は端末を受け取ってください。", revealBtnText: "受け取りました" };
+    }
     const n = Number(index);
     const num = Number.isFinite(n) ? n + 1 : 1;
     const head = `次は <strong>P${num}（${player?.name ?? ""}）</strong>さんの番です。<br>`;
@@ -1549,6 +1552,9 @@
   // 同じ「P{n}（名前）の番」。kind "vote" は「投票：ヒント」、それ以外は
   // 「役職名：ヒント」。返すのは文言だけで、DOM には触らない純粋関数。
   function buildPnpTurnBannerText(player, { index, kind, roleName, hint } = {}) {
+    if (kind === "mouse") {
+      return { text: `公開する相手を選んでください。自分（${player.name}）のカードを押すと取りやめます。` };
+    }
     const n = Number(index);
     const num = Number.isFinite(n) ? n + 1 : 1;
     const head = `P${num}（${player?.name ?? ""}）の番`;
@@ -1670,6 +1676,18 @@
     });
   }
 
+  function canUseMouse(player) {
+    return !!player?.alive && getEffectiveRoleKey(player) === "mouse" && !player.mouseUsed;
+  }
+
+  function nextPnpMouse(state) {
+    return (state.humanPlayerIds || []).map(id => state.players[id]).find(canUseMouse);
+  }
+
+  function needsNightTarget(player) {
+    return !!player?.alive && !!ROLES[getEffectiveRoleKey(player)].nightAction;
+  }
+
   // draw() が画面に反映する表示データ（カードとステージ歩行者を除く）。
   // 日数・フェーズ表示、役職カードの表示有無、3つのボタン、マウス公開
   // ボタン、パス＆プレイの手番バナーの文言と表示有無。DOM への代入は
@@ -1687,25 +1705,28 @@
     const phase = state.phase;
     const meta = PHASE_META[phase] || {};
     const me = state.players ? state.players[state.playerId] : undefined;
-    const mouseAvailable = state.mode !== "pnp" && phase === "discussion"
-      && !!me && getEffectiveRoleKey(me) === "mouse" && !me.mouseUsed;
+    const pnp = state.mode === "pnp";
+    const mouseInput = pnp && state.pnpStep === "mouseAction";
+    const mouseAvailable = phase === "discussion"
+      && (pnp ? mouseInput || !!nextPnpMouse(state) : canUseMouse(me));
     const pnpInputPending = state.mode === "pnp"
-      && (state.pnpNightInputPending != null || state.pnpVoteInputPending != null);
+      && (mouseInput || state.pnpNightInputPending != null || state.pnpVoteInputPending != null);
     return {
       dayText: String(state.day),
       phaseText: meta.label || "",
       roleCardHidden: state.mode === "pnp",
       actionBtn: {
         text: (state.mode === "pnp" && state.pnpNightInputPending != null)
-          ? "この対象で決める" : (meta.button || "実行"),
+          ? "この対象で決める"
+          : !pnp && phase === "night" && !needsNightTarget(me) ? "朝を迎える" : (meta.button || "実行"),
         hidden: phase !== "night",
       },
       voteBtn: {
         text: (state.mode === "pnp" && state.pnpVoteInputPending != null)
-          ? "この相手に投票する" : "投票する",
+          ? "この相手に投票する" : !pnp && phase === "vote" && !me?.alive ? "集計する" : "投票する",
         hidden: phase !== "vote",
       },
-      nextBtn: { hidden: !["morning", "discussion"].includes(phase) },
+      nextBtn: { hidden: mouseInput || !["morning", "discussion"].includes(phase) },
       mouseBtn: { hidden: !mouseAvailable },
       pnpBanner: { hidden: !pnpInputPending },
     };
@@ -2232,7 +2253,7 @@
       const myType = state.nightActionTypes?.[me.id] || ROLES[getEffectiveRoleKey(me)].nightAction?.type;
       if (state.humanBlocked) {
         items.push({ ...buildCutinItem("✋ 妨害された！", "今夜は行動できなかった…", "attack"), onShow: null });
-      } else if (myType) {
+      } else if (myType && target) {
         const meta = NIGHT_ACTION_CUTIN_META[myType];
         if (meta) items.push({ ...buildCutinItem(meta[0], `→ ${target.name}`, meta[1],
           { charId: me.id, targetCharId: target.id, motion: OWN_ACTION_FAMILIES[myType] }),
@@ -2423,6 +2444,7 @@
     buildRoleCardView,
     buildCardsView,
     buildStageView,
+    canUseMouse, nextPnpMouse, needsNightTarget,
     buildDrawView,
     DEFAULT_SETTINGS,
     normalizeSettings,
