@@ -3640,3 +3640,128 @@ test("オンライン議論：discussionEnded で表示中の吹き出しとキ�
   assert.equal(allBubbles(elements).length, 0);
   assert.equal(FB.speechQueue.length, 0, "投票へ移るとキューも即空になる");
 });
+
+test("ソロ議論：生存マウスだけが他人を選んで公開でき、公開後に選択が消える", () => {
+  const { FB, elements } = loadGame({ seedSettings: BASE_SETTINGS });
+  FB.setupGame();
+  const [target, dead] = resetToVillagers(FB);
+  const me = humanOf(FB);
+  FB.state.phase = "discussion";
+  dead.alive = false;
+  FB.selectTarget(target.id);
+  assert.equal(FB.state.selectedId, null);
+  me.roleKey = "mouse";
+  me.alive = false;
+  FB.selectTarget(target.id);
+  assert.equal(FB.state.selectedId, null);
+  me.alive = true;
+  FB.selectTarget(me.id);
+  FB.selectTarget(dead.id);
+  assert.equal(FB.state.selectedId, null);
+  FB.selectTarget(target.id);
+  assert.equal(FB.state.selectedId, target.id);
+  elements.get("mouseBtn").onclick();
+  assert.equal(me.mouseUsed, true);
+  assert.equal(FB.state.revealedRoles[target.id], "villager");
+  assert.equal(FB.state.selectedId, null);
+  assert.ok(elements.get("mouseBtn").classList.contains("hidden"));
+  FB.selectTarget(target.id);
+  assert.equal(FB.state.selectedId, null);
+});
+
+test("ソロ夜：能力なし・脱落時は選択せず朝へ進み、生存能力者は対象必須", () => {
+  for (const [roleKey, alive] of [["baka", true], ["guardian", false], ["guardian", true]]) {
+    const { FB, alerts } = loadGame({ seedSettings: BASE_SETTINGS });
+    FB.setupGame();
+    const [fake] = resetToVillagers(FB);
+    fake.roleKey = "fakeGirl";
+    Object.assign(humanOf(FB), { roleKey, alive, fakeDisplayRoleKey: "villager" });
+    if (alive && roleKey === "guardian") {
+      FB.runNight();
+      assert.equal(FB.state.phase, "night");
+      assert.equal(alerts.at(-1), "対象を選んでね！");
+      continue;
+    }
+    FB.selectTarget(fake.id);
+    assert.equal(FB.state.selectedId, null);
+    FB.runNight();
+    assert.equal(FB.state.phase, "morning");
+    assert.equal(alerts.length, 0);
+  }
+});
+
+test("ソロ投票：脱落政治家はCPU票のみ、生存政治家は選択必須で2票加算", () => {
+  for (const alive of [false, true]) {
+    const { FB, sandbox, alerts } = loadGame({ seedSettings: BASE_SETTINGS });
+    FB.setupGame();
+    const cpus = resetToVillagers(FB);
+    Object.assign(humanOf(FB), { roleKey: "politician", alive });
+    FB.state.phase = "vote";
+    let total;
+    const tally = sandbox.tallyVotes;
+    sandbox.tallyVotes = votes => {
+      total = [...votes.values()].reduce((a, b) => a + b, 0);
+      tally(votes);
+    };
+    if (alive) {
+      FB.doVote();
+      assert.equal(alerts.at(-1), "投票先を選んでね！");
+    }
+    FB.selectTarget(cpus[0].id);
+    assert.equal(FB.state.selectedId, alive ? cpus[0].id : null);
+    FB.doVote();
+    assert.equal(total, cpus.length + (alive ? 2 : 0));
+    assert.equal(humanOf(FB).voted, alive);
+  }
+});
+
+test("PnP議論：匿名カバーからマウス入力・取りやめ・連続公開ができる", () => {
+  const { FB, elements } = loadGame({ seedSettings: { ...BASE_SETTINGS, mode: "pnp", humanCount: "2" } });
+  FB.setupGame();
+  resetToVillagers(FB);
+  const s = FB.state;
+  const [first, second] = s.humanPlayerIds.map(id => s.players[id]);
+  first.roleKey = "mouse";
+  Object.assign(second, { roleKey: "baka", fakeDisplayRoleKey: "mouse" });
+  const targets = s.players.filter(p => !s.humanPlayerIds.includes(p.id));
+  s.phase = "discussion";
+  FB.draw();
+  const hidden = id => elements.get(id).classList.contains("hidden");
+  const click = id => elements.get(id).onclick();
+  for (const [turn, actor] of [first, first, second].entries()) {
+    const target = targets[actor === first ? 0 : 1];
+    assert.equal(hidden("mouseBtn"), false);
+    click("mouseBtn");
+    assert.equal(hidden("pnpScreen"), false);
+    const cover = elements.get("pnpCoverText").innerHTML;
+    assert.match(cover, /マウス能力/);
+    assert.doesNotMatch(cover, /P\d/);
+    assert.ok(!cover.includes(actor.name));
+    FB.selectTarget(target.id);
+    assert.equal(s.selectedId, null);
+    click("pnpRevealBtn");
+    assert.equal(hidden("pnpScreen"), true);
+    assert.equal(hidden("nextBtn"), true);
+    assert.equal(hidden("pnpTurnBanner"), false);
+    assert.match(elements.get("pnpTurnBanner").textContent, /取りやめ/);
+    FB.selectTarget(target.id);
+    assert.equal(s.selectedId, target.id);
+    if (turn === 0) {
+      FB.selectTarget(actor.id);
+      assert.equal(actor.mouseUsed, false);
+    } else {
+      click("mouseBtn");
+      assert.equal(actor.mouseUsed, true);
+      const shown = s.revealedRoles[target.id];
+      if (actor === first) assert.equal(shown, "villager");
+      else {
+        assert.ok(Object.hasOwn(FB.ROLES, shown));
+        assert.notEqual(shown, "baka");
+      }
+    }
+    assert.equal(s.selectedId, null);
+    assert.equal(hidden("nextBtn"), false);
+    assert.equal(hidden("pnpTurnBanner"), true);
+  }
+  assert.equal(hidden("mouseBtn"), true);
+});

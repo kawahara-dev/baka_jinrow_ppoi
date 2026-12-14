@@ -2078,7 +2078,7 @@ test("buildDrawView：朝・議論は次へボタンが出て、投票は投票�
   assert.deepEqual(end.nextBtn, { hidden: true });
 });
 
-test("buildDrawView：議論でマウス未使用の自分だけマウスボタンが出る", () => {
+test("buildDrawView：議論で生存中の未使用マウスにボタンが出る", () => {
   const mouse = { id: 0, name: "ルナ", roleKey: "mouse", alive: true, mouseUsed: false };
   const base = {
     day: 1, phase: "discussion", mode: "solo", playerId: 0,
@@ -2087,7 +2087,13 @@ test("buildDrawView：議論でマウス未使用の自分だけマウスボタ�
   assert.deepEqual(Logic.buildDrawView({ ...base, players: [mouse] }).mouseBtn, { hidden: false });
   assert.deepEqual(Logic.buildDrawView({ ...base, players: [{ ...mouse, mouseUsed: true }] }).mouseBtn, { hidden: true }, "使い済みは出ない");
   assert.deepEqual(Logic.buildDrawView({ ...base, players: [{ ...mouse, roleKey: "guardian" }] }).mouseBtn, { hidden: true }, "マウス以外は出ない");
-  assert.deepEqual(Logic.buildDrawView({ ...base, mode: "pnp", players: [mouse] }).mouseBtn, { hidden: true }, "パス＆プレイは出ない");
+  const dead = { ...mouse, alive: false };
+  assert.deepEqual(Logic.buildDrawView({ ...base, players: [dead] }).mouseBtn, { hidden: true });
+  const pnp = { ...base, mode: "pnp", playerId: 1, humanPlayerIds: [0], players: [mouse] };
+  assert.deepEqual(Logic.buildDrawView(pnp).mouseBtn, { hidden: false });
+  assert.deepEqual(Logic.buildDrawView({ ...pnp, humanPlayerIds: [] }).mouseBtn, { hidden: true });
+  assert.deepEqual(Logic.buildDrawView({ ...pnp, players: [dead] }).mouseBtn, { hidden: true });
+  assert.deepEqual(Logic.buildDrawView({ ...pnp, players: [{ ...mouse, mouseUsed: true }] }).mouseBtn, { hidden: true });
   assert.deepEqual(Logic.buildDrawView({ ...base, phase: "night", players: [mouse] }).mouseBtn, { hidden: true }, "議論以外は出ない");
   // バカがマウスを表示役職にしていても、自分はマウスとして扱われる。
   assert.deepEqual(Logic.buildDrawView({ ...base, players: [{ ...mouse, roleKey: "baka", fakeDisplayRoleKey: "mouse" }] }).mouseBtn, { hidden: false });
@@ -4346,3 +4352,12 @@ test("buildOnlineDiscussView：脱落中・議論終了済みは全ボタンが�
   assert.ok(done.hint.includes("議論を終えたよ"));
 });
 
+
+test("buildDrawView：ソロの能力なし・脱落時は対象不要の文言になる", () => {
+  const view = (roleKey, alive, phase = "night") => Logic.buildDrawView({
+    phase, mode: "solo", playerId: 0, players: [{ id: 0, roleKey, alive }],
+  });
+  assert.equal(view("politician", true).actionBtn.text, "朝を迎える");
+  assert.equal(view("guardian", false).actionBtn.text, "朝を迎える");
+  assert.equal(view("guardian", false, "vote").voteBtn.text, "集計する");
+});

@@ -1296,7 +1296,7 @@
   // 試合ロジックの共有モジュール（game-logic.js）から、DOM を使わない純粋な
   // データと関数を受け取る。フェーズ0：オンライン対戦のため Node でも
   // ブラウザでも動く形に切り出している。
-  const { ROLES, PHASE_META, PLAYER_NAMES, PLAYER_ICONS, ICON_SLUGS, CHAR_TALK, charTalkPool, pickTalkLine, CLUMSY_SEER_RATE, rand, dealRoles, resolveVoteTally, checkWinCondition, getEffectiveRoleKey, getPublicRoleKey, migrateFactionWins, formatActionLog, resolveNightActions: resolveNightActionsLogic, cpuVotePick: cpuVotePickLogic, planNightActions: planNightActionsLogic, planDiscussionTalks: planDiscussionTalksLogic, buildHighlights: buildHighlightsLogic, buildResultHighlightsView: buildResultHighlightsViewLogic, applySoloStats: applySoloStatsLogic, applyPnpStats: applyPnpStatsLogic, buildStatsView: buildStatsViewLogic, buildResultSummary: buildResultSummaryLogic, buildResultRowsView: buildResultRowsViewLogic, getPhaseHint: getPhaseHintLogic, getFakeAlliesText: getFakeAlliesTextLogic, roleHtmlFor: roleHtmlForLogic, buildRoleCardView: buildRoleCardViewLogic, buildCardsView: buildCardsViewLogic, buildRoleInfoView: buildRoleInfoViewLogic, buildRoleGuideView: buildRoleGuideViewLogic, buildParadeView: buildParadeViewLogic, buildLobbyRosterView: buildLobbyRosterViewLogic, buildDiscussTimerView: buildDiscussTimerViewLogic, buildPnpCoverView: buildPnpCoverViewLogic, buildPnpRoleView: buildPnpRoleViewLogic, buildPnpNightResultView: buildPnpNightResultViewLogic, buildPnpNightActionView: buildPnpNightActionViewLogic, buildPnpTurnBannerText: buildPnpTurnBannerTextLogic, buildStageView: buildStageViewLogic, buildDrawView: buildDrawViewLogic, normalizeSettings: normalizeSettingsLogic, buildSettingsView: buildSettingsViewLogic, normalizeRoomSettings: normalizeRoomSettingsLogic, isOnlineAvailable: isOnlineAvailableLogic, buildOnlineLobbyView: buildOnlineLobbyViewLogic, buildOnlineGameView: buildOnlineGameViewLogic, buildOnlineDiscussView: buildOnlineDiscussViewLogic, normalizeLogFold: normalizeLogFoldLogic, buildLogFoldView: buildLogFoldViewLogic, withLogFolded: withLogFoldedLogic, buildAchievementsView: buildAchievementsViewLogic, buildAchievementsChipsView: buildAchievementsChipsViewLogic, buildCutinItem: buildCutinItemLogic, buildCutinFaceHtml: buildCutinFaceHtmlLogic, buildCutinView: buildCutinViewLogic, cutinSfxFor: cutinSfxForLogic, SPEECH_BUBBLE_MS, buildSpeechBubbleItem: buildSpeechBubbleItemLogic, buildSpeechBubbleView: buildSpeechBubbleViewLogic, pickNextSpeechBubble: pickNextSpeechBubbleLogic, buildShakeView: buildShakeViewLogic, buildConfettiView: buildConfettiViewLogic, CONFETTI_REMOVE_MS, buildStageBounceView: buildStageBounceViewLogic, buildStageEventMotionView: buildStageEventMotionViewLogic, buildGhostWalkerView: buildGhostWalkerViewLogic, buildStageFlashView: buildStageFlashViewLogic, OWN_ACTION_FAMILIES, buildOwnActionMotionView: buildOwnActionMotionViewLogic, buildNightCutinsView: buildNightCutinsViewLogic, buildOnlineNightCutinsView: buildOnlineNightCutinsViewLogic, buildRevealMouseView: buildRevealMouseViewLogic } = globalThis.FakeBloomLogic;
+  const { ROLES, PHASE_META, PLAYER_NAMES, PLAYER_ICONS, ICON_SLUGS, CHAR_TALK, charTalkPool, pickTalkLine, CLUMSY_SEER_RATE, rand, dealRoles, resolveVoteTally, checkWinCondition, getEffectiveRoleKey, getPublicRoleKey, migrateFactionWins, formatActionLog, resolveNightActions: resolveNightActionsLogic, cpuVotePick: cpuVotePickLogic, planNightActions: planNightActionsLogic, planDiscussionTalks: planDiscussionTalksLogic, buildHighlights: buildHighlightsLogic, buildResultHighlightsView: buildResultHighlightsViewLogic, applySoloStats: applySoloStatsLogic, applyPnpStats: applyPnpStatsLogic, buildStatsView: buildStatsViewLogic, buildResultSummary: buildResultSummaryLogic, buildResultRowsView: buildResultRowsViewLogic, getPhaseHint: getPhaseHintLogic, getFakeAlliesText: getFakeAlliesTextLogic, roleHtmlFor: roleHtmlForLogic, buildRoleCardView: buildRoleCardViewLogic, buildCardsView: buildCardsViewLogic, buildRoleInfoView: buildRoleInfoViewLogic, buildRoleGuideView: buildRoleGuideViewLogic, buildParadeView: buildParadeViewLogic, buildLobbyRosterView: buildLobbyRosterViewLogic, buildDiscussTimerView: buildDiscussTimerViewLogic, buildPnpCoverView: buildPnpCoverViewLogic, buildPnpRoleView: buildPnpRoleViewLogic, buildPnpNightResultView: buildPnpNightResultViewLogic, buildPnpNightActionView: buildPnpNightActionViewLogic, buildPnpTurnBannerText: buildPnpTurnBannerTextLogic, buildStageView: buildStageViewLogic, canUseMouse, nextPnpMouse, needsNightTarget, buildDrawView: buildDrawViewLogic, normalizeSettings: normalizeSettingsLogic, buildSettingsView: buildSettingsViewLogic, normalizeRoomSettings: normalizeRoomSettingsLogic, isOnlineAvailable: isOnlineAvailableLogic, buildOnlineLobbyView: buildOnlineLobbyViewLogic, buildOnlineGameView: buildOnlineGameViewLogic, buildOnlineDiscussView: buildOnlineDiscussViewLogic, normalizeLogFold: normalizeLogFoldLogic, buildLogFoldView: buildLogFoldViewLogic, withLogFolded: withLogFoldedLogic, buildAchievementsView: buildAchievementsViewLogic, buildAchievementsChipsView: buildAchievementsChipsViewLogic, buildCutinItem: buildCutinItemLogic, buildCutinFaceHtml: buildCutinFaceHtmlLogic, buildCutinView: buildCutinViewLogic, cutinSfxFor: cutinSfxForLogic, SPEECH_BUBBLE_MS, buildSpeechBubbleItem: buildSpeechBubbleItemLogic, buildSpeechBubbleView: buildSpeechBubbleViewLogic, pickNextSpeechBubble: pickNextSpeechBubbleLogic, buildShakeView: buildShakeViewLogic, buildConfettiView: buildConfettiViewLogic, CONFETTI_REMOVE_MS, buildStageBounceView: buildStageBounceViewLogic, buildStageEventMotionView: buildStageEventMotionViewLogic, buildGhostWalkerView: buildGhostWalkerViewLogic, buildStageFlashView: buildStageFlashViewLogic, OWN_ACTION_FAMILIES, buildOwnActionMotionView: buildOwnActionMotionViewLogic, buildNightCutinsView: buildNightCutinsViewLogic, buildOnlineNightCutinsView: buildOnlineNightCutinsViewLogic, buildRevealMouseView: buildRevealMouseViewLogic } = globalThis.FakeBloomLogic;
 
   const ICON_IMGS = {}; // filled by loadIcons() from icons/<slug>.b64
 
@@ -1342,6 +1342,7 @@
       // パス＆プレイの夜入力（フェーズ2）：順番入力のキューと各人の入力、
       // 個人の夜結果（次の夜の番で本人だけに表示する）。
       pnpStep: null,
+      pnpMouseId: null,
       pnpNightQueue: [],
       pnpNightIndex: 0,
       pnpNightInputs: {},
@@ -1822,7 +1823,7 @@
       hydrateWalkImages(stage);
     }
     el("mouseBtn").classList.toggle("hidden", view.mouseBtn.hidden);
-    // パス＆プレイの夜・投票の入力中だけ、誰の番かを示す帯を出す。
+    // パス＆プレイの夜・投票・マウスの入力中だけ、誰の番かを示す帯を出す。
     const pnpBanner = el("pnpTurnBanner");
     if (pnpBanner) pnpBanner.classList.toggle("hidden", view.pnpBanner.hidden);
     // カードの再構築で表示中の吹き出しが DOM から外れるため、あれば
@@ -1833,10 +1834,27 @@
   function selectTarget(id) {
     const target = state.players[id];
     if (!target || !target.alive) return;
-    sfx("tick");
+    const pnp = state.mode === "pnp";
+    if (state.phase === "discussion") {
+      if (pnp && state.pnpStep !== "mouseAction") return;
+      const actor = state.players[pnp ? state.pnpMouseId : state.playerId];
+      if (!canUseMouse(actor)) return;
+      if (id === actor.id) {
+        if (!pnp) return;
+        finishMouseInput();
+      } else {
+        state.selectedId = id;
+      }
+      sfx("tick");
+      draw();
+      return;
+    }
 
+    const me = state.players[state.playerId];
+    if (!me?.alive) return;
     if (state.phase === "night") {
-      const me = state.players[state.playerId];
+      if (!pnp && !needsNightTarget(me)) return;
+      sfx("tick");
       // バカは表示役職として行動するので、自分を選べるかも表示役職で決める。
       const canSelectSelf = !!ROLES[getEffectiveRoleKey(me)].nightAction?.allowSelf;
       if (id === state.playerId && !canSelectSelf) return;
@@ -1860,6 +1878,7 @@
 
     if (state.phase === "vote") {
       if (id === state.playerId) return;
+      sfx("tick");
       state.selectedId = id;
       draw();
     }
@@ -1868,6 +1887,7 @@
   function runNight() {
     const alive = alivePlayers();
     let me = state.players[state.playerId];
+    const requiresTarget = state.mode === "pnp" || needsNightTarget(me);
     if (state.mode === "pnp") {
       // フェーズ2：人間の夜行動は state.pnpNightInputs に集まっている。
       // 人間は各自の入力、CPU は従来のヒューリスティクスで対象を決める。
@@ -1876,9 +1896,11 @@
       me = { id: -1 };
       const fallback = rand(alive);
       state.selectedId = fallback?.id ?? null;
+    } else if (!requiresTarget) {
+      state.selectedId = null;
     }
     const target = state.players[state.selectedId];
-    if (!target || !target.alive) return alert("対象を選んでね！");
+    if (requiresTarget && !target?.alive) return alert("対象を選んでね！");
 
     // 夜の対象選択は共有モジュール（planNightActions）に切り出し済み。
     // ここでは結果を state へ代入するだけ。
@@ -2140,6 +2162,39 @@
   // 公開する役職の決定と公開文言・ログ・カットインの表示生成は共有
   // モジュール（buildRevealMouseView）に切り出し済み。ここでは状態の
   // 更新（使用済み・公開役職・疑念）と DOM への反映だけを行う。
+  function showMouseCover(actor) {
+    state.pnpMouseId = actor.id;
+    state.pnpStep = "mouseCover";
+    state.selectedId = null;
+    const view = buildPnpCoverViewLogic(null, { kind: "mouse" });
+    el("gameScreen").classList.add("hidden");
+    el("pnpScreen").classList.remove("hidden");
+    el("pnpRole").classList.add("hidden");
+    el("pnpCover").classList.remove("hidden");
+    el("pnpCoverText").innerHTML = view.coverText;
+    el("pnpRevealBtn").textContent = view.revealBtnText;
+    focusEl("pnpRevealBtn");
+  }
+
+  function showMouseTurn() {
+    state.pnpStep = "mouseAction";
+    const actor = state.players[state.pnpMouseId];
+    el("pnpTurnBanner").textContent = buildPnpTurnBannerTextLogic(actor, { kind: "mouse" }).text;
+    el("pnpScreen").classList.add("hidden");
+    el("gameScreen").classList.remove("hidden");
+    draw();
+    focusEl("phaseText");
+  }
+
+  function finishMouseInput() {
+    state.selectedId = null;
+    if (state.mode === "pnp") {
+      state.pnpMouseId = null;
+      state.pnpStep = null;
+      el("pnpTurnBanner").textContent = "";
+    }
+  }
+
   function revealMouse(actor, target, shownRoleKey) {
     const view = buildRevealMouseViewLogic(actor, target, { shownRoleKey });
     if (!view) return;
@@ -2242,7 +2297,8 @@
   }
 
   function discussionToVote() {
-    if (state.phase !== "discussion") return;
+    if (state.phase !== "discussion" || state.pnpMouseId != null) return;
+    state.selectedId = null;
     stopDiscussTimer();
     // 投票フェーズに吹き出しを残さない。
     clearSpeechBubbles();
@@ -2273,12 +2329,14 @@
       if (state.pnpVoteInputPending != null) confirmPnpVoteAction();
       return;
     }
-    const target = state.players[state.selectedId];
-    if (!target || !target.alive) return alert("投票先を選んでね！");
     const votes = new Map();
-
-    addVoteTo(votes, target.id, state.players[state.playerId]);
-    state.players[state.playerId].voted = true;
+    const me = state.players[state.playerId];
+    if (me.alive) {
+      const target = state.players[state.selectedId];
+      if (!target?.alive) return alert("投票先を選んでね！");
+      addVoteTo(votes, target.id, me);
+      me.voted = true;
+    }
 
     for (const p of alivePlayers()) {
       if (p.id === state.playerId) continue;
@@ -3921,10 +3979,18 @@
     // サーバーへ送る。試合が終わったあとの stale な view（phase "end"）
     // ではソロ側へ落とすため、フェーズも見る。
     if (online.view && online.view.phase === "discussion") { sendOnlineMouseReveal(); return; }
-    const me = state.players[state.playerId];
+    if (state.phase !== "discussion") return;
+    const pnp = state.mode === "pnp";
+    if (pnp && state.pnpStep !== "mouseAction") {
+      const actor = nextPnpMouse(state);
+      if (actor) showMouseCover(actor);
+      return;
+    }
+    const me = state.players[pnp ? state.pnpMouseId : state.playerId];
     const target = state.players[state.selectedId];
-    if (!me || getEffectiveRoleKey(me) !== "mouse" || me.mouseUsed) return;
+    if (!canUseMouse(me)) return;
     if (!target || !target.alive || target.id === me.id) return alert("公開する相手を1人選んでね！");
+    finishMouseInput();
     revealMouse(me, target);
   };
   el("toGameBtn").onclick = () => {
@@ -3935,6 +4001,7 @@
   el("pnpRevealBtn").onclick = () => {
     if (state.pnpStep === "nightCover") showPnpNightTurn();
     else if (state.pnpStep === "voteCover") showPnpVoteTurn();
+    else if (state.pnpStep === "mouseCover") showMouseTurn();
     else showPnpRole();
   };
   el("pnpConfirmBtn").onclick = () => {
