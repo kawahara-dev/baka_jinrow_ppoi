@@ -1340,13 +1340,15 @@
       mode: gameSettings.mode,
       pnpIndex: 0,
       // パス＆プレイの夜入力（フェーズ2）：順番入力のキューと各人の入力、
-      // 個人の夜結果（次の夜の番で本人だけに表示する）。
+      // 個人の夜結果（朝の議論前に本人だけに表示する）。
       pnpStep: null,
       pnpMouseId: null,
       pnpNightQueue: [],
       pnpNightIndex: 0,
       pnpNightInputs: {},
       pnpNightResults: {},
+      pnpMorningQueue: [],
+      pnpMorningIndex: 0,
       pnpNightInputPending: null,
       // パス＆プレイの投票入力（フェーズ3）：夜と同じく順番入力。
       pnpVoteQueue: [],
@@ -1463,7 +1465,7 @@
   // ---- pass-and-play: night input (phase 2) ----
   // 夜は生存中の人間が順番に入力する。カバー画面で端末を渡し、
   // 各人の番でその人だけに夜行動の入力画面を出す。個人の夜結果は
-  // 公開ログに出さず pnpNightResults に貯め、次の夜の番で本人だけに表示する。
+  // 公開ログに出さず朝に本人だけに表示し、未読なら次の夜にも確認できる。
   function pnpNightCurrentPlayer() {
     return state.players[state.pnpNightQueue[state.pnpNightIndex]];
   }
@@ -1477,15 +1479,17 @@
     }
     return null;
   }
+  function discardEliminatedResults() {
+    for (const id of Object.keys(state.pnpNightResults || {})) {
+      if (!state.players[id]?.alive) delete state.pnpNightResults[id];
+    }
+  }
   function startPnpNight() {
     state.pnpNightQueue = state.humanPlayerIds.filter(id => state.players[id]?.alive);
     state.pnpNightIndex = 0;
     state.pnpNightInputs = {};
     state.pnpNightInputPending = null;
-    // 脱落した人間の未読の夜結果は破棄する（次の番は来ないため）。
-    for (const id of Object.keys(state.pnpNightResults || {})) {
-      if (!state.players[id]?.alive) delete state.pnpNightResults[id];
-    }
+    discardEliminatedResults();
     if (!state.pnpNightQueue.length) {
       // 人間が全員脱落：CPU だけで夜を解決する（フェーズ1と同じ）。
       finishPnpNight();
@@ -1509,19 +1513,18 @@
     const player = pnpNightCurrentPlayer();
     const results = state.pnpNightResults?.[player.id] || [];
     const view = buildPnpNightResultViewLogic(results);
-    if (view) {
-      // 前夜の結果を本人だけに表示する（公開ログには出さない）。
-      state.pnpStep = "nightResult";
-      el("pnpCover").classList.add("hidden");
-      el("pnpRole").classList.remove("hidden");
-      el("pnpRoleTitle").textContent = view.title;
-      el("pnpPlayerRole").innerHTML = view.html;
-      el("pnpConfirmBtn").textContent = view.confirmBtnText;
-      state.pnpNightResults[player.id] = [];
-      focusEl("pnpConfirmBtn");
-    } else {
-      showPnpNightAction();
-    }
+    if (view) showPnpResult(player.id, view, "nightResult");
+    else showPnpNightAction();
+  }
+  function showPnpResult(id, view, step) {
+    state.pnpStep = step;
+    el("pnpCover").classList.add("hidden");
+    el("pnpRole").classList.remove("hidden");
+    el("pnpRoleTitle").textContent = view.title;
+    el("pnpPlayerRole").innerHTML = view.html;
+    el("pnpConfirmBtn").textContent = view.confirmBtnText;
+    state.pnpNightResults[id] = [];
+    focusEl("pnpConfirmBtn");
   }
   function showPnpNightAction() {
     const player = pnpNightCurrentPlayer();
@@ -2278,6 +2281,49 @@
 
   function morningToDiscussion() {
     if (state.phase !== "morning") return;
+    if (state.mode === "pnp") {
+      if (state.pnpStep === "morningCover" || state.pnpStep === "morningResult") return;
+      discardEliminatedResults();
+      state.pnpMorningQueue = state.humanPlayerIds.filter(id => state.players[id]?.alive);
+      state.pnpMorningIndex = 0;
+      if (state.pnpMorningQueue.length) {
+        el("gameScreen").classList.add("hidden");
+        el("pnpScreen").classList.remove("hidden");
+        showPnpMorningCover();
+        return;
+      }
+    }
+    startDiscussion();
+  }
+
+  function showPnpMorningCover() {
+    const id = state.pnpMorningQueue[state.pnpMorningIndex];
+    const player = state.players[id];
+    // P番号はキュー内の順番ではなく人間プレイヤー番号で示す
+    // （脱落者がいても番号がずれないように）。
+    const view = buildPnpCoverViewLogic(player, { index: state.humanPlayerIds.indexOf(id), kind: "morning" });
+    state.pnpStep = "morningCover";
+    el("pnpRole").classList.add("hidden");
+    el("pnpCover").classList.remove("hidden");
+    el("pnpCoverText").innerHTML = view.coverText;
+    el("pnpRevealBtn").textContent = view.revealBtnText;
+    focusEl("pnpRevealBtn");
+  }
+
+  function advancePnpMorning() {
+    el("pnpPlayerRole").innerHTML = "";
+    state.pnpMorningIndex += 1;
+    if (state.pnpMorningIndex < state.pnpMorningQueue.length) {
+      showPnpMorningCover();
+      return;
+    }
+    state.pnpStep = null;
+    el("pnpScreen").classList.add("hidden");
+    el("gameScreen").classList.remove("hidden");
+    startDiscussion();
+  }
+
+  function startDiscussion() {
     state.phase = "discussion";
     // 前の議論の吹き出しが残っていれば消す。
     clearSpeechBubbles();
@@ -3999,13 +4045,21 @@
     focusEl("phaseText");
   };
   el("pnpRevealBtn").onclick = () => {
+    if (state.pnpStep === "morningCover") {
+      const id = state.pnpMorningQueue[state.pnpMorningIndex];
+      const view = buildPnpNightResultViewLogic(state.pnpNightResults[id], { morning: true });
+      showPnpResult(id, view, "morningResult");
+      return;
+    }
     if (state.pnpStep === "nightCover") showPnpNightTurn();
     else if (state.pnpStep === "voteCover") showPnpVoteTurn();
     else if (state.pnpStep === "mouseCover") showMouseTurn();
     else showPnpRole();
   };
   el("pnpConfirmBtn").onclick = () => {
-    if (state.pnpStep === "nightResult") {
+    if (state.pnpStep === "morningResult") {
+      advancePnpMorning();
+    } else if (state.pnpStep === "nightResult") {
       showPnpNightAction();
     } else if (state.pnpStep === "nightNoAction") {
       advancePnpNight();
