@@ -93,6 +93,20 @@ function playPnpVote(FB, elements) {
   assert.ok(["night", "morning", "end"].includes(s.phase), `投票が解決されなかった: ${s.phase} / ${s.pnpStep}`);
 }
 
+function enterDiscussion(FB, elements) {
+  FB.morningToDiscussion();
+  const s = FB.state;
+  if (s.mode !== "pnp") return;
+  for (const id of s.humanPlayerIds) {
+    if (!s.players[id].alive) continue;
+    assert.equal(s.pnpStep, "morningCover");
+    elements.get("pnpRevealBtn").onclick();
+    assert.equal(s.pnpStep, "morningResult");
+    elements.get("pnpConfirmBtn").onclick();
+  }
+  assert.equal(s.phase, "discussion");
+}
+
 function playFullGame(FB, elements, maxDays = 40) {
   FB.setupGame();
   if (FB.state.mode === "pnp") {
@@ -115,7 +129,7 @@ function playFullGame(FB, elements, maxDays = 40) {
         FB.runNight();
       }
     } else if (s.phase === "morning") {
-      FB.morningToDiscussion();
+      enterDiscussion(FB, elements);
     } else if (s.phase === "discussion") {
       FB.discussionToVote();
     } else if (s.phase === "vote") {
@@ -1409,7 +1423,7 @@ test("パス＆プレイ フェーズ3: 投票の順番入力で人間の票が�
   // 夜は全員能力なしで進む
   playPnpNight(FB, elements);
   assert.equal(s.phase, "morning");
-  FB.morningToDiscussion();
+  enterDiscussion(FB, elements);
   // 投票先：インポスターの CPU を人間全員で狙う。CPU の票も同じ相手へ向くよう
   // 疑念を上げておく（難易度 normal のブレ幅 1 より十分大きい）。
   const target = cpus[0];
@@ -1489,6 +1503,74 @@ test("paintSettings: 議論タイマーの行はパス＆プレイのときだ�
   assert.equal(pnp.elements.get("discussTimerRow").classList.contains("hidden"), false);
 });
 
+test("朝の受け渡しは本人の結果だけを表示し、全員確認後に発言とタイマーを開始する", () => {
+  const { FB, elements } = loadGame({ seedSettings: { ...BASE_SETTINGS, mode: "pnp", humanCount: "3", discussTimer: "60" } });
+  FB.setupGame();
+  const s = FB.state;
+  s.phase = "morning";
+  const [first, , last] = s.humanPlayerIds;
+  s.pnpNightResults[first] = ["秘密A"];
+  s.pnpNightResults[last] = ["秘密B"];
+  const dialogue = elements.get("dialogueLog").children;
+  const before = dialogue.length;
+  elements.get("nextBtn").onclick();
+  let title, button;
+  for (const id of s.humanPlayerIds) {
+    assert.equal(s.phase, "morning");
+    assert.equal(s.pnpStep, "morningCover");
+    assert.ok(elements.get("pnpCoverText").innerHTML.includes(s.players[id].name));
+    assert.ok(elements.get("pnpRole").classList.contains("hidden"));
+    elements.get("pnpRevealBtn").onclick();
+    FB.morningToDiscussion();
+    assert.equal(s.pnpStep, "morningResult");
+    assert.equal(s.phase, "morning");
+    assert.equal(dialogue.length, before);
+    assert.equal(FB.discussSecondsLeft, 0);
+    const body = id === first ? "秘密A" : id === last ? "秘密B" : "昨夜、あなた宛ての個人結果はありません。";
+    assert.equal(elements.get("pnpPlayerRole").innerHTML, "<div>" + body + "</div>");
+    title ??= elements.get("pnpRoleTitle").textContent;
+    button ??= elements.get("pnpConfirmBtn").textContent;
+    assert.equal(elements.get("pnpRoleTitle").textContent, title);
+    assert.equal(elements.get("pnpConfirmBtn").textContent, button);
+    assert.equal(s.pnpNightResults[id].length, 0);
+    elements.get("pnpConfirmBtn").onclick();
+  }
+  assert.equal(s.phase, "discussion");
+  assert.ok(dialogue.length > before);
+  assert.equal(FB.discussSecondsLeft, 60);
+  assert.ok(elements.get("pnpScreen").classList.contains("hidden"));
+  for (const line of [...dialogue, ...elements.get("actionLog").children]) {
+    assert.doesNotMatch(line.textContent, /秘密[AB]/);
+  }
+});
+
+test("朝の受け渡しは脱落者を飛ばして未読結果を破棄する", () => {
+  const { FB, elements } = loadGame({ seedSettings: { ...BASE_SETTINGS, mode: "pnp", humanCount: "2" } });
+  FB.setupGame();
+  const s = FB.state;
+  s.phase = "morning";
+  const [dead, alive] = s.humanPlayerIds;
+  s.players[dead].alive = false;
+  s.pnpNightResults[dead] = ["秘密"];
+  FB.morningToDiscussion();
+  assert.equal(s.pnpNightResults[dead], undefined);
+  assert.ok(elements.get("pnpCoverText").innerHTML.includes(s.players[alive].name));
+  assert.ok(elements.get("pnpCoverText").innerHTML.includes("P2"), "P番号は脱落者でずれない");
+  elements.get("pnpRevealBtn").onclick();
+  elements.get("pnpConfirmBtn").onclick();
+  assert.equal(s.phase, "discussion");
+});
+
+test("人間が全員脱落した朝は直接議論へ進む", () => {
+  const { FB } = loadGame({ seedSettings: { ...BASE_SETTINGS, mode: "pnp", humanCount: "2" } });
+  FB.setupGame();
+  const s = FB.state;
+  s.phase = "morning";
+  for (const id of s.humanPlayerIds) s.players[id].alive = false;
+  FB.morningToDiscussion();
+  assert.equal(s.phase, "discussion");
+});
+
 test("morningToDiscussion: パス＆プレイでは CPU の発言数が人数に応じて減る", () => {
   const countNewTalkLines = (FB, elements, setup) => {
     FB.setupGame();
@@ -1496,7 +1578,7 @@ test("morningToDiscussion: パス＆プレイでは CPU の発言数が人数に
     const s = FB.state;
     s.phase = "morning";
     const before = elements.get("dialogueLog").children.length;
-    FB.morningToDiscussion();
+    enterDiscussion(FB, elements);
     assert.equal(s.phase, "discussion");
     return elements.get("dialogueLog").children.length - before;
   };
@@ -1519,7 +1601,7 @@ test("議論タイマー: パス＆プレイの議論で残り時間が表示さ
   FB.setupGame();
   const s = FB.state;
   s.phase = "morning";
-  FB.morningToDiscussion();
+  enterDiscussion(FB, elements);
   assert.equal(s.phase, "discussion");
   const box = elements.get("discussTimer");
   assert.equal(box.classList.contains("hidden"), false);
@@ -1544,7 +1626,7 @@ test("議論タイマー: 残り30秒以下で警告色になり、時間切れ�
   FB.setupGame();
   const s = FB.state;
   s.phase = "morning";
-  FB.morningToDiscussion();
+  enterDiscussion(FB, elements);
   const box = elements.get("discussTimer");
   const nextBtn = elements.get("nextBtn");
   // 開始直後（残り60秒）は警告なし
@@ -1580,7 +1662,7 @@ test("議論タイマー: タイマーなし（既定）では議論中に表示
   FB.setupGame();
   const s = FB.state;
   s.phase = "morning";
-  FB.morningToDiscussion();
+  enterDiscussion(FB, elements);
   assert.equal(elements.get("discussTimer").classList.contains("hidden"), true);
   // ソロでもタイマー設定があっても表示されない
   const solo = loadGame({ seedSettings: { ...BASE_SETTINGS, discussTimer: "60" } });

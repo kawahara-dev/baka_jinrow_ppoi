@@ -699,7 +699,7 @@
     state.doctorTargetId = null;
     state.doctorReport = null;
     // パス＆プレイ：個人の夜結果は公開ログに出さず、その人の
-    // pnpNightResults にだけ貯める（次の夜の番で本人だけに表示する）。
+    // pnpNightResults にだけ貯める（朝の議論前に本人だけに表示する）。
     // ソロでは従来通り `me` の結果だけを公開ログに出す。
     const logFor = (actor, msg) => {
       if (actor.id === meId) logs.push({ scope: "private", actorId: actor.id, message: msg });
@@ -1463,7 +1463,7 @@
   }
 
   // パス＆プレイの受け渡しカバーの表示データ。kind は "handoff"（役職確認）／
-  // "night"（夜行動）／"vote"（投票）。見出しは「次は P{n}（名前）さんの番です。」
+  // "night"（夜行動）／"morning"（朝の確認）／"vote"（投票）。見出しは「次は P{n}（名前）さんの番です。」
   // で共通し、後半の案内文とボタンの文言だけが場面で変わる。未知の kind は
   // 役職確認として扱う。返すのは文言だけで、DOM には触らない純粋関数。
   function buildPnpCoverView(player, { index, kind } = {}) {
@@ -1474,6 +1474,9 @@
     const num = Number.isFinite(n) ? n + 1 : 1;
     const head = `次は <strong>P${num}（${player?.name ?? ""}）</strong>さんの番です。<br>`;
     const caution = "周りの人に見られないように、端末を受け取ったら下のボタンをタップしてください。";
+    if (kind === "morning") {
+      return { coverText: head + "朝の確認です。" + caution, revealBtnText: "タップして昨夜の結果を見る" };
+    }
     if (kind === "night") {
       return { coverText: `${head}夜行動の時間です。${caution}`, revealBtnText: "タップして夜の番を始める" };
     }
@@ -1499,15 +1502,16 @@
   }
 
   // パス＆プレイの前夜の結果画面の表示データ。結果は本人だけに表示し、
-  // 公開ログには出さない。結果が空・配列でないときは null（呼び出し側は
-  // そのまま夜行動へ進む）。返すのは表示データだけで、DOM には触らない
-  // 純粋関数。
-  function buildPnpNightResultView(results) {
-    if (!Array.isArray(results) || !results.length) return null;
+  // 公開ログには出さない。朝は全員が確認し、夜は未読結果がなければ省略する。
+  function buildPnpNightResultView(results, { morning = false } = {}) {
+    if (!Array.isArray(results) || !results.length) {
+      if (!morning) return null;
+      results = ["昨夜、あなた宛ての個人結果はありません。"];
+    }
     return {
       title: "前夜の結果",
       html: results.map(r => `<div>${r}</div>`).join(""),
-      confirmBtnText: "夜行動へ進む",
+      confirmBtnText: morning ? "確認した" : "夜行動へ進む",
     };
   }
 

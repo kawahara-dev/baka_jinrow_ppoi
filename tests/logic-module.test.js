@@ -3057,6 +3057,11 @@ test("ブラウザ側の renderDiscussTimer は共有モジュールの buildDis
   FB.setupGame();
   FB.state.phase = "morning";
   FB.morningToDiscussion();
+  for (const id of FB.state.humanPlayerIds) {
+    elements.get("pnpRevealBtn").onclick();
+    elements.get("pnpConfirmBtn").onclick();
+  }
+  assert.equal(FB.state.phase, "discussion");
   const box = elements.get("discussTimer");
   const nextBtn = elements.get("nextBtn");
   const viewOf = () => FB.buildDiscussTimerViewLogic({
@@ -3093,8 +3098,12 @@ test("ブラウザ側の renderDiscussTimer は共有モジュールの buildDis
   checkBox();
 });
 
-test("buildPnpCoverView：3場面の文言とボタン（役職確認・夜・投票）", () => {
+test("buildPnpCoverView：役職確認・夜・朝・投票の文言とボタン", () => {
   const player = { id: 0, name: "ルナ", roleKey: "villager", alive: true };
+  assert.deepEqual(Logic.buildPnpCoverView(player, { index: 1, kind: "morning" }), {
+    coverText: "次は <strong>P2（ルナ）</strong>さんの番です。<br>朝の確認です。周りの人に見られないように、端末を受け取ったら下のボタンをタップしてください。",
+    revealBtnText: "タップして昨夜の結果を見る",
+  });
   assert.deepEqual(Logic.buildPnpCoverView(player, { index: 0, kind: "handoff" }), {
     coverText: "次は <strong>P1（ルナ）</strong>さんの番です。<br>周りの人に見られないように、端末を受け取ったら下のボタンをタップしてください。",
     revealBtnText: "タップして役職を見る",
@@ -3126,6 +3135,16 @@ test("buildPnpRoleView：確認ボタンの文言は最後の人だけ「ゲー�
   const last = Logic.buildPnpRoleView(player, players, { index: 1, humanCount: 2, ...opts });
   assert.equal(last.confirmBtnText, "確認した（ゲーム開始）");
   assert.equal(Logic.buildPnpRoleView(null, players, { index: 0, humanCount: 2, ...opts }), null);
+});
+
+test("buildPnpNightResultView：朝は未読結果の有無で本文だけが変わる", () => {
+  const view = Logic.buildPnpNightResultView(["占い", "追跡"], { morning: true });
+  assert.deepEqual(view, { title: "前夜の結果", html: "<div>占い</div><div>追跡</div>", confirmBtnText: "確認した" });
+  for (const results of [undefined, [], null]) {
+    assert.deepEqual(Logic.buildPnpNightResultView(results, { morning: true }), {
+      ...view, html: "<div>昨夜、あなた宛ての個人結果はありません。</div>",
+    });
+  }
 });
 
 test("buildPnpNightResultView：前夜の結果を div 並びにし、空なら null", () => {
