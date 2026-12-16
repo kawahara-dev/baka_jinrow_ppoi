@@ -151,6 +151,7 @@ test("イノセントの view：他人の役職も仲間も見えない", () => 
   assert.equal(view.me.roleKey, innocent.roleKey);
   assert.deepEqual(view.me.allies, []);
   assert.equal(view.players.length, 8);
+  assert.ok(view.players.every(p => !("privateSuspicion" in p)));
   assert.equal(view.players.filter((p) => p.isCpu).length, 6);
   assert.equal(view.players.every((p) => !("roleKey" in p)), true);
   const json = JSON.stringify(view);
@@ -481,7 +482,9 @@ test("submitMouseReveal：マウス人間が対象の公開役職を公開し、
   assert.equal(game.players[1].roleKey, "mouse");
   // 席2（ユイ）の公開役職が公開される。
   const target = game.players[2];
+  game.players[0].privateSuspicion[2] = 1;
   const event = submitMouseReveal(game, 1, 2, seededRandom(7));
+  assert.equal(2 in game.players[0].privateSuspicion, false);
   assert.deepEqual(event, {
     type: "mouse",
     speakerId: 1,

@@ -928,7 +928,7 @@ async function driveToVotePhase(port) {
 }
 
 test("投票：両方の人間が投票すると voteResolved が届き、翌日の夜へ進む", async () => {
-  // seed 4753：両人間とも夜を生き延び、2番へ投票すると 2番が追放される。
+  // seed 4754：両人間とも夜を生き延び、2番へ投票すると 3票で2番が追放される。
   await withServer(async (port) => {
     const { host, guest, hq, gq } = await driveToVotePhase(port);
     try {
@@ -946,7 +946,7 @@ test("投票：両方の人間が投票すると voteResolved が届き、翌日
         assert.equal(msg.vote.exiledName, "ユイ");
         assert.ok(msg.vote.logs.some((l) => l.includes("追放")));
         assert.ok(msg.vote.logs.some((l) => l.includes("役職:")));
-        assert.equal(msg.vote.tally[0].id, 2);
+        assert.deepEqual(msg.vote.tally[0], { id: 2, name: "ユイ", votes: 3 });
         // 秘匿：実役職・うっかり flag・トークンが漏れていない。
         const json = JSON.stringify(msg);
         assert.equal(json.includes("baka"), false);
@@ -961,7 +961,7 @@ test("投票：両方の人間が投票すると voteResolved が届き、翌日
       host.close();
       guest.close();
     }
-  }, { random: seededRandom(4753), nightTimeoutMs: 150, discussTimeoutMs: 5000, voteTimeoutMs: 5000 });
+  }, { random: seededRandom(4754), nightTimeoutMs: 150, discussTimeoutMs: 5000, voteTimeoutMs: 5000 });
 });
 
 test("投票：タイムアウトで誰も投票しなくても集計される", async () => {
@@ -987,8 +987,8 @@ test("投票：タイムアウトで誰も投票しなくても集計される",
 });
 
 test("投票：切断した人間は棄権になり、残りの投票で集計が進む", async () => {
-  // seed 4753：ゲストが投票中に切断すると棄権扱いになり、ホスト1人の
-  // 投票だけで集計される（同数で追放なし）。
+  // seed 4754：ゲストが投票中に切断すると棄権扱いになり、ホスト1人の
+  // 投票だけで集計される（2番と5番が2票ずつで追放なし）。
   await withServer(async (port) => {
     const { host, guest, hq, gq } = await driveToVotePhase(port);
     try {
@@ -1004,12 +1004,16 @@ test("投票：切断した人間は棄権になり、残りの投票で集計�
       assert.equal(resolved.view.phase, "night");
       assert.equal(resolved.view.day, 2);
       assert.equal(resolved.vote.exiledId, null);
+      assert.deepEqual(resolved.vote.tally.slice(0, 2), [
+        { id: 2, name: "ユイ", votes: 2 },
+        { id: 5, name: "リリ", votes: 2 },
+      ]);
       assert.ok(resolved.vote.logs.some((l) => l.includes("同数")));
     } finally {
       host.close();
       guest.close();
     }
-  }, { random: seededRandom(4753), nightTimeoutMs: 150, discussTimeoutMs: 5000, voteTimeoutMs: 5000 });
+  }, { random: seededRandom(4754), nightTimeoutMs: 150, discussTimeoutMs: 5000, voteTimeoutMs: 5000 });
 });
 
 test("投票：最後のインポスター追放で gameEnded が届き、結果が開示される", async () => {
