@@ -489,7 +489,7 @@
     for (const p of cpuSpeakers) {
       if (getEffectiveRoleKey(p) === "mouse" && !p.mouseUsed && rnd() < 0.45) {
         const others = alive.filter(q => q.id !== p.id);
-        const tgt = others.slice().sort((a, b) => b.suspicion - a.suspicion)[0];
+        const tgt = others.slice().sort((a, b) => suspicionFor(p, b) - suspicionFor(p, a))[0];
         if (tgt) {
           p.mouseUsed = true;
           let shownRoleKey = getPublicRoleKey(tgt);
@@ -497,6 +497,7 @@
             shownRoleKey = pick(Object.keys(ROLES).filter(k => k !== "baka"));
           }
           tgt.suspicion = ROLES[shownRoleKey].faction === "イノセント" ? -5 : 8;
+          clearPrivateSuspicionFor(state.players, tgt.id);
           events.push({ type: "mouse", speakerId: p.id, targetId: tgt.id, shownRoleKey });
           continue;
         }
@@ -529,7 +530,7 @@
       if (Array.isArray(DISCUSSION_TEMPLATES[category])) {
         line = pickTalkLine(p, category, null, DISCUSSION_TEMPLATES[category], rnd);
       } else {
-        const tier = suspicionTier((lineTarget || target)?.suspicion || 0);
+        const tier = suspicionTier(suspicionFor(p, lineTarget || target));
         line = pickTalkLine(p, category, tier, DISCUSSION_TEMPLATES[category][tier], rnd);
       }
       const nameForLine = lineTarget?.name || target?.name || "みんな";
@@ -782,11 +783,11 @@
         if (actor.id !== meId && !isPrivateInvestigator && result === "インポスター") {
           // Difficulty: CPU investigators build suspicion faster on hard,
           // and sometimes fail to follow up on easy.
-          if (difficulty === "hard") target.suspicion += 1.5;
-          else if (difficulty === "easy") { if (rnd() < 0.55) target.suspicion += 1; }
-          else target.suspicion += 1;
+          if (difficulty === "hard") addPrivateSuspicion(actor, target.id, 1.5);
+          else if (difficulty === "easy") { if (rnd() < 0.55) addPrivateSuspicion(actor, target.id, 1); }
+          else addPrivateSuspicion(actor, target.id, 1);
         }
-        if (actor.id !== meId && !isPrivateInvestigator && result === "ニュートラル") target.suspicion += 0.5;
+        if (actor.id !== meId && !isPrivateInvestigator && result === "ニュートラル") addPrivateSuspicion(actor, target.id, 0.5);
       } else if (actionType === "track") {
         let visitTarget;
         if (actor.roleKey === "baka") {
@@ -915,7 +916,32 @@
       if (state.mode === "pnp" ? state.humanPlayerIds.includes(p.id) : p.id === meId) continue;
       if (p.roleKey === "tracker" && p.lastTarget !== null) {
         const t = state.players[p.lastTarget];
-        if (t) t.suspicion += 0.6;
+        if (t) addPrivateSuspicion(p, t.id, 0.6);
+      }
+    }
+  }
+
+  function suspicionFor(viewer, target) {
+    if (!target) return 0;
+    return (target.suspicion || 0) + (viewer?.privateSuspicion?.[target.id] || 0);
+  }
+
+  function addPrivateSuspicion(viewer, targetId, delta) {
+    if (!viewer) return;
+    const scores = viewer.privateSuspicion ??= {};
+    scores[targetId] = (scores[targetId] || 0) + delta;
+  }
+
+  function clearPrivateSuspicionFor(players, targetId) {
+    for (const p of players) delete p.privateSuspicion?.[targetId];
+  }
+
+  function decaySuspicion(players) {
+    for (const p of players) {
+      p.suspicion = Math.max(0, (p.suspicion || 0) - 1);
+      for (const [id, value] of Object.entries(p.privateSuspicion || {})) {
+        if (Math.abs(value) <= 1) delete p.privateSuspicion[id];
+        else p.privateSuspicion[id] -= Math.sign(value);
       }
     }
   }
@@ -926,8 +952,13 @@
   function cpuVotePick(voter, alive, difficulty, random) {
     const rnd = typeof random === "function" ? random : Math.random;
     const voteJitter = difficulty === "easy" ? 3.2 : difficulty === "hard" ? 0.1 : 1;
-    const candidates = alive.filter(x => x.id !== voter.id);
-    candidates.sort((a, b) => (b.suspicion + rnd() * voteJitter) - (a.suspicion + rnd() * voteJitter));
+    let candidates = alive.filter(x => x.id !== voter.id);
+    const isFake = p => p.roleKey === "fakeGirl" || p.roleKey === "mimic";
+    if (isFake(voter)) {
+      const opponents = candidates.filter(p => !isFake(p));
+      if (opponents.length) candidates = opponents;
+    }
+    candidates.sort((a, b) => (suspicionFor(voter, b) + rnd() * voteJitter) - (suspicionFor(voter, a) + rnd() * voteJitter));
     return candidates[0];
   }
 
@@ -983,7 +1014,7 @@
       if (effectiveRoleKey === "guardian") {
         const guardTarget = targetOr(p, p.id === me.id ? target?.id
           : difficulty === "hard"
-            ? alive.filter(x => x.id !== p.id).sort((a, b) => a.suspicion - b.suspicion)[0]?.id
+            ? alive.filter(x => x.id !== p.id).sort((a, b) => suspicionFor(p, a) - suspicionFor(p, b))[0]?.id
             : pick(alive.filter(x => x.id !== p.id))?.id);
         if (guardTarget !== undefined) {
           registerAction(p.id, guardTarget);
@@ -992,7 +1023,7 @@
       } else if (effectiveRoleKey === "apprenticeSeer") {
         const inspectTarget = targetOr(p, p.id === me.id ? target?.id
           : difficulty === "hard"
-            ? alive.filter(x => x.id !== p.id).sort((a, b) => b.suspicion - a.suspicion)[0]?.id
+            ? alive.filter(x => x.id !== p.id).sort((a, b) => suspicionFor(p, b) - suspicionFor(p, a))[0]?.id
             : pick(alive.filter(x => x.id !== p.id))?.id);
         registerAction(p.id, inspectTarget);
       } else if (effectiveRoleKey === "tracker") {
@@ -1892,7 +1923,7 @@
       return {
         id: p.id, name: p.name, icon: p.icon, alive: !!p.alive, isCpu: !!p.isCpu,
         roleKey, clumsy: false, mouseUsed: false,
-        voted: false, suspicion: 0, lastTarget: null,
+        voted: false, suspicion: 0, privateSuspicion: {}, lastTarget: null,
         publicRoleKey: p.publicRoleKey || null, deathCause: null, deathDay: null,
       };
     });
@@ -2415,6 +2446,10 @@
     formatActionLog,
     resolveNightActions,
     cpuNightActions,
+    suspicionFor,
+    addPrivateSuspicion,
+    clearPrivateSuspicionFor,
+    decaySuspicion,
     cpuVotePick,
     planNightActions,
     buildHighlights,

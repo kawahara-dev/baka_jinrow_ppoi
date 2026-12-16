@@ -40,6 +40,8 @@ const {
   planDiscussionTalks,
   resolveVoteTally,
   checkWinCondition,
+  clearPrivateSuspicionFor,
+  decaySuspicion,
   cpuVotePick,
   buildHighlights,
   buildResultSummary,
@@ -82,7 +84,7 @@ function createGame(code, roomPlayers, settings, random) {
       deathCause: null,
       deathDay: null,
       // 夜の解決（共有モジュール）が読む・書く状態。初期値はソロと同じ。
-      suspicion: 0,
+      suspicion: 0, privateSuspicion: {},
       lastTarget: null,
       // マウス公開の使用済み（1試合1回。議論フェーズで使う）。
       mouseUsed: false,
@@ -338,6 +340,7 @@ function submitMouseReveal(game, playerId, targetId, random) {
   }
   p.mouseUsed = true;
   target.suspicion = ROLES[shownRoleKey].faction === "イノセント" ? -5 : 8;
+  clearPrivateSuspicionFor(game.players, target.id);
   return { type: "mouse", speakerId: playerId, targetId, publicRoleKey: shownRoleKey };
 }
 
@@ -577,9 +580,7 @@ function resolveVote(game, random) {
   }
   game.day += 1;
   game.phase = "night";
-  game.players.forEach((p) => {
-    p.suspicion = Math.max(0, p.suspicion - 1);
-  });
+  decaySuspicion(game.players);
   game.votes = {};
   game.voteAbstained = new Set();
   game.discussionDone = new Set();

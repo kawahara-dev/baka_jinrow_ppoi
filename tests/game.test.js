@@ -622,7 +622,9 @@ test("revealMouse: インポスターを公開すると疑念が上がり、イ�
   const fake = others[0];
   fake.roleKey = "fakeGirl";
   const villager = others[1];
+  villager.privateSuspicion[fake.id] = 2;
   FB.revealMouse(me, fake);
+  assert.equal(fake.id in villager.privateSuspicion, false);
   assert.equal(FB.state.revealedRoles[fake.id], "fakeGirl");
   assert.equal(fake.suspicion, 8);
   assert.equal(me.mouseUsed, true);
@@ -970,6 +972,7 @@ test("アクセシビリティ: プレイヤーカードはキーボードで選
     assert.equal(card.tabIndex, 0);
     assert.match(card.getAttribute("aria-label"), /生存中/);
   }
+  me.roleKey = "apprenticeSeer"; // 夜に対象を選べる役職に固定する。
   // Enter / Space で対象選択（夜フェーズ）。自分以外を選ぶ。
   const target = s.players.find((p) => p.id !== me.id);
   const card = cards[target.id];

@@ -352,7 +352,8 @@ test("resolveNightActions：追跡係は夜に動いた守り手を記録し、�
   Logic.resolveNightActions(state, state.players, { meId: 0 });
   assert.equal(state.players[1].lastTarget, 2);
   assert.equal(state.players[2].lastTarget, 1);
-  assert.equal(state.players[2].suspicion, 0.6);
+  assert.equal(state.players[2].suspicion, 0);
+  assert.equal(state.players[1].privateSuspicion[2], 0.6);
   assert.equal(state.players[0].suspicion, 0);
 });
 
@@ -440,7 +441,8 @@ test("resolveNightActions：CPU 占い師の調査は疑念に反映し、難易
     // easy は 55% で疑念+1（固定乱数 0.1 なら必ず付く）。
     Logic.resolveNightActions(state, state.players.filter(p => p.alive), { meId: 5, difficulty, random: () => 0.1 });
     assert.deepEqual(state.lastInvestigation[0], { targetId: 1, result: "インポスター" });
-    assert.equal(state.players[1].suspicion, expected, `${difficulty} の疑念`);
+    assert.equal(state.players[1].suspicion, 0);
+    assert.equal(state.players[0].privateSuspicion[1], expected, `${difficulty} の疑念`);
   }
   // 人間（me）の調査は疑念に反映しない。
   const human = makeNightState(
@@ -448,6 +450,7 @@ test("resolveNightActions：CPU 占い師の調査は疑念に反映し、難易
     { 0: 1 }
   );
   Logic.resolveNightActions(human, human.players.filter(p => p.alive), { meId: 0, difficulty: "normal" });
+  assert.equal(human.players[0].privateSuspicion?.[1], undefined);
   assert.equal(human.players[1].suspicion, 0, "人間の調査は疑念を上げない");
   // ニュートラル判定は疑念 +0.5。
   const neutral = makeNightState(
@@ -456,7 +459,8 @@ test("resolveNightActions：CPU 占い師の調査は疑念に反映し、難易
   );
   Logic.resolveNightActions(neutral, neutral.players.filter(p => p.alive), { meId: 5, difficulty: "normal" });
   assert.equal(neutral.lastInvestigation[0].result, "ニュートラル");
-  assert.equal(neutral.players[1].suspicion, 0.5);
+  assert.equal(neutral.players[1].suspicion, 0);
+  assert.equal(neutral.players[0].privateSuspicion[1], 0.5);
 });
 
 test("resolveNightActions：なりすまし・バカ・うっかり個体の調査は乱数で決まる", () => {
@@ -516,6 +520,7 @@ test("resolveNightActions：妨害は能力を止め、自分の番なら humanB
   );
   const { logs } = Logic.resolveNightActions(state, state.players.filter(p => p.alive), { meId: 1, difficulty: "normal" });
   assert.deepEqual(state.lastInvestigation, {}, "妨害された占い師は調査できない");
+  assert.equal(state.players[1].privateSuspicion?.[2], undefined);
   assert.equal(state.players[2].suspicion, 0, "疑念も上がらない");
   assert.equal(state.humanBlocked, true, "自分の番の妨害は humanBlocked");
   assert.ok(logs.some(e => e.scope === "private" && e.actorId === 1 && e.message.includes("妨害されて")), "妨害は本人の private ログ");
@@ -626,7 +631,8 @@ test("cpuNightActions：追跡係の結果だけが疑念になり、人間は�
   );
   state.players[0].lastTarget = 1;
   Logic.cpuNightActions(state, state.players.filter(p => p.alive), 5);
-  assert.equal(state.players[1].suspicion, 0.6, "CPU 追跡係の結果で疑念+0.6");
+  assert.equal(state.players[1].suspicion, 0);
+  assert.equal(state.players[0].privateSuspicion[1], 0.6, "CPU 追跡係の結果で疑念+0.6");
   // 追跡係が人間（me）なら反映しない。
   const human = makeNightState(
     ["tracker", "villager", "villager", "villager", ...VILLAGERS],
@@ -634,6 +640,7 @@ test("cpuNightActions：追跡係の結果だけが疑念になり、人間は�
   );
   human.players[0].lastTarget = 1;
   Logic.cpuNightActions(human, human.players.filter(p => p.alive), 0);
+  assert.equal(human.players[0].privateSuspicion?.[1], undefined);
   assert.equal(human.players[1].suspicion, 0, "人間の追跡結果は疑念にしない");
   // パス＆プレイでは人間全員が対象外。
   const pnp = makeNightState(
@@ -644,6 +651,8 @@ test("cpuNightActions：追跡係の結果だけが疑念になり、人間は�
   pnp.players[0].lastTarget = 2;
   pnp.players[1].lastTarget = 2;
   Logic.cpuNightActions(pnp, pnp.players.filter(p => p.alive), -1);
+  assert.equal(pnp.players[1].privateSuspicion?.[2], undefined);
+  assert.equal(pnp.players[0].privateSuspicion?.[2], undefined);
   assert.equal(pnp.players[2].suspicion, 0, "パス＆プレイの人間追跡は疑念にしない");
 });
 
@@ -4379,4 +4388,49 @@ test("buildDrawView：ソロの能力なし・脱落時は対象不要の文言�
   assert.equal(view("politician", true).actionBtn.text, "朝を迎える");
   assert.equal(view("guardian", false).actionBtn.text, "朝を迎える");
   assert.equal(view("guardian", false, "vote").voteBtn.text, "集計する");
+});
+
+for (const [role, delta] of [["apprenticeSeer", 1], ["tracker", 0.6]]) {
+  test(`夜の結果は ${role} 本人の疑念にだけ加算される`, () => {
+    const state = makeNightState([role, role === "tracker" ? "guardian" : "fakeGirl", "villager", ...VILLAGERS], role === "tracker" ? { 0: 1, 1: 2 } : { 0: 1 });
+    const [actor, target] = state.players;
+    target.suspicion = 2;
+    Logic.resolveNightActions(state, state.players, { meId: 5, random: () => 0.1 });
+    assert.equal(target.suspicion, 2);
+    for (const viewer of state.players) {
+      assert.equal(Logic.suspicionFor(viewer, target), viewer === actor ? 2 + delta : 2);
+    }
+  });
+}
+
+test("cpuVotePick：同じ候補でも個人の疑念で投票先が変わる", () => {
+  const players = [0, 0, 2, 1].map((suspicion, id) => ({ id, suspicion }));
+  Logic.addPrivateSuspicion(players[0], 3, 2);
+  assert.equal(Logic.cpuVotePick(players[0], players, "hard", () => 0).id, 3);
+  assert.equal(Logic.cpuVotePick(players[1], players, "hard", () => 0).id, 2);
+});
+
+test("cpuVotePick：インポスター同士は他に候補がいる限り投票しない", () => {
+  const players = ["fakeGirl", "mimic", "villager"].map((roleKey, id) => ({
+    roleKey, id, suspicion: id === 2 ? 0 : 10
+  }));
+  for (const voter of players.slice(0, 2)) {
+    assert.equal(Logic.cpuVotePick(voter, players, "hard", () => 0).id, 2);
+    assert.equal(Logic.cpuVotePick(voter, players.slice(0, 2), "hard", () => 0).id, 1 - voter.id);
+  }
+});
+
+test("decaySuspicion：公開値と正負の個人値を減衰し、ゼロになる項目を消す", () => {
+  const players = [{ suspicion: 3, privateSuspicion: { 1: 2.5, 2: -2, 3: 1, 4: -1, 5: 0.6 } }, { suspicion: -5 }];
+  Logic.decaySuspicion(players);
+  assert.deepEqual(players, [{ suspicion: 2, privateSuspicion: { 1: 1.5, 2: -1 } }, { suspicion: 0 }]);
+});
+
+test("マウスは本人の疑念で公開先を選び、全員の対象分だけを消す", () => {
+  const state = makeDiscussionState(["villager", "mouse", "fakeGirl", ...Array(5).fill("villager")]);
+  state.players[3].suspicion = 4;
+  for (const p of state.players) p.privateSuspicion = { 2: p.id === 1 ? 5 : 1, 4: 2 };
+  Logic.planDiscussionTalks(state, discussionAlive(state), { random: () => 0 });
+  assert.equal(state.players[2].suspicion, 8);
+  for (const p of state.players) assert.deepEqual(p.privateSuspicion, { 4: 2 });
 });
