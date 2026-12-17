@@ -478,14 +478,16 @@
     // In pass-and-play humans talk out loud; only CPU speak automatically.
     // The more humans, the fewer CPU lines (phase 4), so the log is not
     // flooded with CPU lines. Solo: every CPU speaks, as before.
-    let cpuSpeakers = alive.filter(p => state.mode === "pnp"
+    const livingCpus = alive.filter(p => state.mode === "pnp"
       ? !(state.humanPlayerIds || []).includes(p.id)
       : p.id !== state.playerId);
+    let cpuSpeakers = livingCpus;
     if (state.mode === "pnp") {
       const cap = Math.max(1, 6 - (state.humanPlayerIds || []).length);
-      cpuSpeakers = cpuSpeakers.sort(() => rnd() - 0.5).slice(0, cap);
+      cpuSpeakers = livingCpus.slice().sort(() => rnd() - 0.5).slice(0, cap);
     }
     const events = [];
+    const claimDeltas = { claimFake: 2, claimWhite: -2, claimNeutral: 1 };
     for (const p of cpuSpeakers) {
       if (getEffectiveRoleKey(p) === "mouse" && !p.mouseUsed && rnd() < 0.45) {
         const others = alive.filter(q => q.id !== p.id);
@@ -535,6 +537,15 @@
       }
       const nameForLine = lineTarget?.name || target?.name || "みんな";
       events.push({ type: "talk", speakerId: p.id, text: line.replaceAll("{target}", nameForLine) });
+      // 占いの主張は確定情報ではないため、公開値は変えず、信頼度を聞き手ごとの記憶に残す。
+      // 発言枠に入らないCPUも聞いており、後続の発言にはすぐ反映する。
+      const delta = claimDeltas[category];
+      if (delta !== undefined) {
+        for (const listener of livingCpus) {
+          if (listener.id === p.id || listener.id === lineTarget.id) continue;
+          addPrivateSuspicion(listener, lineTarget.id, delta);
+        }
+      }
     }
     return events;
   }

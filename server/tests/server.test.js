@@ -967,6 +967,7 @@ test("投票：両方の人間が投票すると voteResolved が届き、翌日
 test("投票：タイムアウトで誰も投票しなくても集計される", async () => {
   // seed 4753：誰も投票しないまま 150ms の投票タイマーが切れると、
   // 未入力の人間は CPU と同じ疑念ベースで選んで集計される。
+  // 追放先は B1第2歩（占い主張が聞き手CPUの疑念に伝わる）で 0 から 4 に変わった。
   await withServer(async (port) => {
     const { host, guest, hq, gq } = await driveToVotePhase(port);
     try {
@@ -976,7 +977,7 @@ test("投票：タイムアウトで誰も投票しなくても集計される",
         assert.equal(msg.type, "voteResolved");
         assert.equal(msg.view.phase, "night");
         assert.equal(msg.view.day, 2);
-        assert.equal(msg.vote.exiledId, 0);
+        assert.equal(msg.vote.exiledId, 4);
         assert.ok(msg.vote.tally.length > 0);
       }
     } finally {
