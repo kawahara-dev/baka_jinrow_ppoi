@@ -4434,3 +4434,36 @@ test("マウスは本人の疑念で公開先を選び、全員の対象分だ�
   assert.equal(state.players[2].suspicion, 8);
   for (const p of state.players) assert.deepEqual(p.privateSuspicion, { 4: 2 });
 });
+
+for (const [category, result, delta] of [
+  ["claimFake", "インポスター", 2],
+  ["claimWhite", "イノセント", -2],
+  ["claimNeutral", "ニュートラル", 1],
+]) {
+  test(`planDiscussionTalks：${category} は生存中の聞き手CPUだけの個人値に加算される`, () => {
+    const state = makeDiscussionState(["villager", "apprenticeSeer", ...Array(6).fill("villager")], {
+      lastInvestigation: { 1: { targetId: 2, result } },
+    });
+    state.players[7].alive = false;
+    state.players[2].suspicion = 1;
+    for (const p of state.players) p.privateSuspicion = { 2: 0.5, 4: 1 };
+    const events = Logic.planDiscussionTalks(state, discussionAlive(state), { random: () => 0 });
+    assert.ok(possibleDiscussionTexts(category).has(events[0].text));
+    assert.equal(state.players[2].suspicion, 1);
+    for (const p of state.players) {
+      const change = [3, 4, 5, 6].includes(p.id) ? delta : 0;
+      assert.deepEqual(p.privateSuspicion, { 2: 0.5 + change, 4: 1 });
+    }
+  });
+}
+
+test("planDiscussionTalks：PnPでは人間全員を除き、発言枠外のCPUにも黒主張が届く", () => {
+  const state = makeDiscussionState(["villager", "apprenticeSeer", ...Array(6).fill("villager")], {
+    mode: "pnp", humanPlayerIds: [0, 3],
+    lastInvestigation: { 1: { targetId: 2, result: "インポスター" } },
+  });
+  // 乱数0.5で発言者の並べ替えを同順位にする。
+  const events = Logic.planDiscussionTalks(state, discussionAlive(state), { random: () => 0.5 });
+  assert.deepEqual(events.map(e => e.speakerId), [1, 2, 4, 5]);
+  assert.deepEqual(state.players.map(p => p.privateSuspicion?.[2] ?? 0), [0, 0, 0, 0, 2, 2, 2, 2]);
+});
