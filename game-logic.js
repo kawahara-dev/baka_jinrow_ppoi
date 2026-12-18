@@ -442,6 +442,25 @@
     { id: "unite", text: "票を合わせよう", needsTarget: false },
     { id: "noInfo", text: "情報が足りないな", needsTarget: false },
   ];
+  const SOLO_TALK_LIMIT_PER_DAY = 3;
+
+  // 発言の成立を確認してから、生存中の第三者の私的な疑念だけを更新する。
+  function applyCannedTalk(players, speakerId, phraseId, targetId) {
+    const phrase = CANNED_TALKS.find(c => c.id === phraseId);
+    if (!phrase || !players.some(p => p.id === speakerId && p.alive)) return null;
+    if (!phrase.needsTarget) return { speakerId, phraseId, targetId: null, text: phrase.text };
+
+    const target = players.find(p => p.id === targetId && p.alive);
+    if (!target || targetId === speakerId) return null;
+    const delta = { suspicious: 1, innocent: -1, ask: 0.5 }[phraseId];
+    for (const listener of players) {
+      if (listener.alive && listener.id !== speakerId && listener.id !== targetId) {
+        addPrivateSuspicion(listener, targetId, delta);
+      }
+    }
+    return { speakerId, phraseId, targetId, text: phrase.text.replaceAll("{target}", () => target.name) };
+  }
+
   // 自由入力の上限（短い自由入力。設計メモ §9-1）。
   const FREE_TALK_MAX_LENGTH = 100;
 
@@ -1997,6 +2016,24 @@
     };
   }
 
+  function buildSoloDiscussView({ selectedTargetName, selectedTargetId, meAlive, talksLeft, usedKeys }) {
+    const used = new Set(usedKeys);
+    const { phrases } = buildOnlineDiscussView({ selectedTargetName, meAlive });
+    return {
+      hint: talksLeft > 0
+        ? `あと${talksLeft}回発言できるよ。カードをタップして対象を選んでね。`
+        : "今日はあと0回。発言はここまでだよ。",
+      phrases: phrases.map(p => {
+        const targetId = p.needsTarget ? selectedTargetId : null;
+        return {
+          ...p,
+          disabled: p.disabled || talksLeft <= 0 || (p.needsTarget && targetId == null)
+            || used.has(`${p.id}:${targetId ?? ""}`),
+        };
+      }),
+    };
+  }
+
   // セリフ／行動ログの折りたたみ。状態は独立キー fakeBloomLogFold に
   // 保存され、保存がなければ両方とも折りたたんだ状態で始める。
   // 定義（キー・要素 id・見出し文言）と既定値はオンライン対戦の
@@ -2444,7 +2481,7 @@
     pickTalkLine,
     DISCUSSION_TEMPLATES,
     planDiscussionTalks,
-    CANNED_TALKS,
+    CANNED_TALKS, SOLO_TALK_LIMIT_PER_DAY, applyCannedTalk, buildSoloDiscussView,
     FREE_TALK_MAX_LENGTH,
     INNOCENT_ROLE_KEYS,
     CLUMSY_SEER_RATE,

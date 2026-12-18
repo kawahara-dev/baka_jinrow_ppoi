@@ -3142,6 +3142,7 @@ test("オンライン議論：discussionStarted で議論パネルが出て、CP
   });
   assert.equal(elements.get("phaseText").textContent, "昼の議論");
   assert.ok(!elements.get("onlineDiscussPanel").classList.contains("hidden"));
+  assert.ok(elements.get("soloDiscussPanel").classList.contains("hidden"));
   assert.ok(elements.get("onlineTalkPhrases").innerHTML.includes("怪しいと思う"));
   assert.ok(elements.get("onlineTalkPhrases").innerHTML.includes("そう思う"));
   assert.equal(elements.get("onlineDiscussDoneBtn").textContent, "議論を終える");
@@ -3726,7 +3727,7 @@ test("オンライン議論：discussionEnded で表示中の吹き出しとキ�
   assert.equal(FB.speechQueue.length, 0, "投票へ移るとキューも即空になる");
 });
 
-test("ソロ議論：生存マウスだけが他人を選んで公開でき、公開後に選択が消える", () => {
+test("ソロ議論：発言対象の役職を公開できるのは未使用の生存マウスだけ", () => {
   const { FB, elements } = loadGame({ seedSettings: BASE_SETTINGS });
   FB.setupGame();
   const [target, dead] = resetToVillagers(FB);
@@ -3734,7 +3735,10 @@ test("ソロ議論：生存マウスだけが他人を選んで公開でき、�
   FB.state.phase = "discussion";
   dead.alive = false;
   FB.selectTarget(target.id);
-  assert.equal(FB.state.selectedId, null);
+  assert.equal(FB.state.selectedId, target.id);
+  elements.get("mouseBtn").onclick();
+  assert.equal(FB.state.revealedRoles[target.id], undefined);
+  FB.state.selectedId = null;
   me.roleKey = "mouse";
   me.alive = false;
   FB.selectTarget(target.id);
@@ -3751,7 +3755,9 @@ test("ソロ議論：生存マウスだけが他人を選んで公開でき、�
   assert.equal(FB.state.selectedId, null);
   assert.ok(elements.get("mouseBtn").classList.contains("hidden"));
   FB.selectTarget(target.id);
-  assert.equal(FB.state.selectedId, null);
+  assert.equal(FB.state.selectedId, target.id);
+  elements.get("mouseBtn").onclick();
+  assert.equal(FB.state.selectedId, target.id);
 });
 
 test("ソロ夜：能力なし・脱落時は選択せず朝へ進み、生存能力者は対象必須", () => {
@@ -3849,4 +3855,58 @@ test("PnP議論：匿名カバーからマウス入力・取りやめ・連続�
     assert.equal(hidden("pnpTurnBanner"), true);
   }
   assert.equal(hidden("mouseBtn"), true);
+});
+
+test("ソロ議論で村ガールが説得でき、同じ組の再使用と4回目の発言はできない", () => {
+  const { FB, elements } = loadGame({ seedSettings: BASE_SETTINGS });
+  FB.setupGame();
+  const s = FB.state;
+  const [target, listener, dead] = resetToVillagers(FB);
+  const me = humanOf(FB);
+  dead.alive = false;
+  s.phase = "morning";
+  enterDiscussion(FB, elements);
+  const panel = elements.get("soloDiscussPanel");
+  const phrases = elements.get("soloTalkPhrases");
+  const log = elements.get("dialogueLog").children;
+  const say = phraseId => phrases.dispatch("click", {
+    target: { closest: () => ({ dataset: { phraseId } }) },
+  });
+  assert.ok(!panel.classList.contains("hidden"));
+  FB.selectTarget(target.id);
+  FB.selectTarget(me.id);
+  FB.selectTarget(dead.id);
+  assert.equal(s.selectedId, target.id);
+  const before = listener.privateSuspicion?.[target.id] ?? 0;
+  say("suspicious");
+  assert.equal(listener.privateSuspicion[target.id], before + 1);
+  assert.equal(log.at(-1).textContent, me.name + "：" + target.name + " が怪しいと思う");
+  assert.match(phrases.innerHTML, /data-phrase-id="suspicious"[^>]* disabled/);
+  const count = log.length;
+  say("suspicious");
+  assert.equal(log.length, count);
+  assert.equal(s.soloTalksLeft, 2);
+  say("agree");
+  say("ask");
+  assert.equal(s.soloTalksLeft, 0);
+  assert.equal(phrases.innerHTML.match(/ disabled/g).length, 8);
+  say("wait");
+  assert.equal(log.length, count + 2);
+  s.phase = "morning";
+  enterDiscussion(FB, elements);
+  assert.equal(s.soloTalksLeft, 3);
+  assert.equal(s.soloTalkUsedKeys.length, 0);
+  me.alive = false;
+  FB.draw();
+  assert.ok(panel.classList.contains("hidden"));
+  FB.selectTarget(listener.id);
+  assert.notEqual(s.selectedId, listener.id);
+});
+
+test("PnP 議論ではソロ発言パネルを表示しない", () => {
+  const { FB, elements } = loadGame({ seedSettings: { ...BASE_SETTINGS, mode: "pnp", humanCount: "2" } });
+  FB.setupGame();
+  FB.state.phase = "morning";
+  enterDiscussion(FB, elements);
+  assert.ok(elements.get("soloDiscussPanel").classList.contains("hidden"));
 });
