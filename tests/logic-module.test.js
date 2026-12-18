@@ -4467,3 +4467,59 @@ test("planDiscussionTalks：PnPでは人間全員を除き、発言枠外のCPU�
   assert.deepEqual(events.map(e => e.speakerId), [1, 2, 4, 5]);
   assert.deepEqual(state.players.map(p => p.privateSuspicion?.[2] ?? 0), [0, 0, 0, 0, 2, 2, 2, 2]);
 });
+
+function soloListeners() {
+  return Array.from({ length: 5 }, (_, id) => ({
+    id, name: "参加者" + id, alive: id !== 4, suspicion: 3, privateSuspicion: { 0: 2 },
+  }));
+}
+
+test("ソロ定型文は生存中の第三者だけの私的な疑念を変える", () => {
+  for (const [phraseId, delta] of [["suspicious", 1], ["innocent", -1], ["ask", 0.5]]) {
+    const players = soloListeners();
+    const expected = soloListeners();
+    for (const id of [2, 3]) expected[id].privateSuspicion[0] += delta;
+    const phrase = Logic.CANNED_TALKS.find(p => p.id === phraseId);
+    assert.deepEqual(Logic.applyCannedTalk(players, 1, phraseId, 0), {
+      speakerId: 1, phraseId, targetId: 0, text: phrase.text.replace("{target}", "参加者0"),
+    });
+    assert.deepEqual(players, expected);
+  }
+});
+
+test("対象なしのソロ定型文はカード選択中でも疑念を変えない", () => {
+  const players = soloListeners();
+  for (const p of Logic.CANNED_TALKS.filter(p => !p.needsTarget)) {
+    assert.deepEqual(Logic.applyCannedTalk(players, 1, p.id, 0),
+      { speakerId: 1, phraseId: p.id, targetId: null, text: p.text });
+    assert.deepEqual(players, soloListeners());
+  }
+});
+
+test("ソロ定型文は不正な発言を変更なしで拒否する", () => {
+  const players = soloListeners();
+  for (const args of [[1, "unknown", 0], [9, "agree"], [4, "ask", 0],
+    [1, "ask"], [1, "ask", 9], [1, "ask", 4], [1, "ask", 1]]) {
+    assert.equal(Logic.applyCannedTalk(players, ...args), null);
+    assert.deepEqual(players, soloListeners());
+  }
+});
+
+test("ソロ議論のボタンは対象・使用済みの組・残り回数・生存で切り替わる", () => {
+  const view = opts => Logic.buildSoloDiscussView({
+    selectedTargetName: "ルナ", selectedTargetId: 0, meAlive: true, talksLeft: 2, ...opts,
+  });
+  assert.match(view().hint, /2回/);
+  for (const keys of [["ask:0", "agree:"], new Set(["ask:0", "agree:"])]) {
+    const disabled = opts => view({ usedKeys: keys, ...opts }).phrases.filter(p => p.disabled).map(p => p.id);
+    assert.deepEqual(disabled(), ["ask", "agree"]);
+    assert.deepEqual(disabled({ selectedTargetId: 1 }), ["agree"]);
+  }
+  for (const p of view({ selectedTargetName: null, selectedTargetId: null }).phrases) {
+    assert.equal(p.disabled, p.needsTarget);
+  }
+  assert.match(view({ talksLeft: 0 }).hint, /0回/);
+  for (const opts of [{ talksLeft: 0 }, { talksLeft: -1 }, { meAlive: false }]) {
+    assert.ok(view(opts).phrases.every(p => p.disabled));
+  }
+});

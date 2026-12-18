@@ -1243,6 +1243,11 @@
       </aside>
     </div>
 
+    <div id="soloDiscussPanel" class="online-discuss hidden">
+      <p id="soloDiscussHint" class="lobby-note"></p>
+      <div id="soloTalkPhrases" class="online-talk-phrases"></div>
+    </div>
+
     <div id="onlineDiscussPanel" class="online-discuss hidden">
       <p id="onlineDiscussHint" class="lobby-note"></p>
       <div id="onlineTalkPhrases" class="online-talk-phrases"></div>
@@ -1296,7 +1301,7 @@
   // 試合ロジックの共有モジュール（game-logic.js）から、DOM を使わない純粋な
   // データと関数を受け取る。フェーズ0：オンライン対戦のため Node でも
   // ブラウザでも動く形に切り出している。
-  const { ROLES, PHASE_META, PLAYER_NAMES, PLAYER_ICONS, ICON_SLUGS, CHAR_TALK, charTalkPool, pickTalkLine, CLUMSY_SEER_RATE, rand, dealRoles, resolveVoteTally, checkWinCondition, getEffectiveRoleKey, getPublicRoleKey, migrateFactionWins, formatActionLog, resolveNightActions: resolveNightActionsLogic, clearPrivateSuspicionFor, decaySuspicion, cpuVotePick: cpuVotePickLogic, planNightActions: planNightActionsLogic, planDiscussionTalks: planDiscussionTalksLogic, buildHighlights: buildHighlightsLogic, buildResultHighlightsView: buildResultHighlightsViewLogic, applySoloStats: applySoloStatsLogic, applyPnpStats: applyPnpStatsLogic, buildStatsView: buildStatsViewLogic, buildResultSummary: buildResultSummaryLogic, buildResultRowsView: buildResultRowsViewLogic, getPhaseHint: getPhaseHintLogic, getFakeAlliesText: getFakeAlliesTextLogic, roleHtmlFor: roleHtmlForLogic, buildRoleCardView: buildRoleCardViewLogic, buildCardsView: buildCardsViewLogic, buildRoleInfoView: buildRoleInfoViewLogic, buildRoleGuideView: buildRoleGuideViewLogic, buildParadeView: buildParadeViewLogic, buildLobbyRosterView: buildLobbyRosterViewLogic, buildDiscussTimerView: buildDiscussTimerViewLogic, buildPnpCoverView: buildPnpCoverViewLogic, buildPnpRoleView: buildPnpRoleViewLogic, buildPnpNightResultView: buildPnpNightResultViewLogic, buildPnpNightActionView: buildPnpNightActionViewLogic, buildPnpTurnBannerText: buildPnpTurnBannerTextLogic, buildStageView: buildStageViewLogic, canUseMouse, nextPnpMouse, needsNightTarget, buildDrawView: buildDrawViewLogic, normalizeSettings: normalizeSettingsLogic, buildSettingsView: buildSettingsViewLogic, normalizeRoomSettings: normalizeRoomSettingsLogic, isOnlineAvailable: isOnlineAvailableLogic, buildOnlineLobbyView: buildOnlineLobbyViewLogic, buildOnlineGameView: buildOnlineGameViewLogic, buildOnlineDiscussView: buildOnlineDiscussViewLogic, normalizeLogFold: normalizeLogFoldLogic, buildLogFoldView: buildLogFoldViewLogic, withLogFolded: withLogFoldedLogic, buildAchievementsView: buildAchievementsViewLogic, buildAchievementsChipsView: buildAchievementsChipsViewLogic, buildCutinItem: buildCutinItemLogic, buildCutinFaceHtml: buildCutinFaceHtmlLogic, buildCutinView: buildCutinViewLogic, cutinSfxFor: cutinSfxForLogic, SPEECH_BUBBLE_MS, buildSpeechBubbleItem: buildSpeechBubbleItemLogic, buildSpeechBubbleView: buildSpeechBubbleViewLogic, pickNextSpeechBubble: pickNextSpeechBubbleLogic, buildShakeView: buildShakeViewLogic, buildConfettiView: buildConfettiViewLogic, CONFETTI_REMOVE_MS, buildStageBounceView: buildStageBounceViewLogic, buildStageEventMotionView: buildStageEventMotionViewLogic, buildGhostWalkerView: buildGhostWalkerViewLogic, buildStageFlashView: buildStageFlashViewLogic, OWN_ACTION_FAMILIES, buildOwnActionMotionView: buildOwnActionMotionViewLogic, buildNightCutinsView: buildNightCutinsViewLogic, buildOnlineNightCutinsView: buildOnlineNightCutinsViewLogic, buildRevealMouseView: buildRevealMouseViewLogic } = globalThis.FakeBloomLogic;
+  const { SOLO_TALK_LIMIT_PER_DAY, applyCannedTalk, buildSoloDiscussView, ROLES, PHASE_META, PLAYER_NAMES, PLAYER_ICONS, ICON_SLUGS, CHAR_TALK, charTalkPool, pickTalkLine, CLUMSY_SEER_RATE, rand, dealRoles, resolveVoteTally, checkWinCondition, getEffectiveRoleKey, getPublicRoleKey, migrateFactionWins, formatActionLog, resolveNightActions: resolveNightActionsLogic, clearPrivateSuspicionFor, decaySuspicion, cpuVotePick: cpuVotePickLogic, planNightActions: planNightActionsLogic, planDiscussionTalks: planDiscussionTalksLogic, buildHighlights: buildHighlightsLogic, buildResultHighlightsView: buildResultHighlightsViewLogic, applySoloStats: applySoloStatsLogic, applyPnpStats: applyPnpStatsLogic, buildStatsView: buildStatsViewLogic, buildResultSummary: buildResultSummaryLogic, buildResultRowsView: buildResultRowsViewLogic, getPhaseHint: getPhaseHintLogic, getFakeAlliesText: getFakeAlliesTextLogic, roleHtmlFor: roleHtmlForLogic, buildRoleCardView: buildRoleCardViewLogic, buildCardsView: buildCardsViewLogic, buildRoleInfoView: buildRoleInfoViewLogic, buildRoleGuideView: buildRoleGuideViewLogic, buildParadeView: buildParadeViewLogic, buildLobbyRosterView: buildLobbyRosterViewLogic, buildDiscussTimerView: buildDiscussTimerViewLogic, buildPnpCoverView: buildPnpCoverViewLogic, buildPnpRoleView: buildPnpRoleViewLogic, buildPnpNightResultView: buildPnpNightResultViewLogic, buildPnpNightActionView: buildPnpNightActionViewLogic, buildPnpTurnBannerText: buildPnpTurnBannerTextLogic, buildStageView: buildStageViewLogic, canUseMouse, nextPnpMouse, needsNightTarget, buildDrawView: buildDrawViewLogic, normalizeSettings: normalizeSettingsLogic, buildSettingsView: buildSettingsViewLogic, normalizeRoomSettings: normalizeRoomSettingsLogic, isOnlineAvailable: isOnlineAvailableLogic, buildOnlineLobbyView: buildOnlineLobbyViewLogic, buildOnlineGameView: buildOnlineGameViewLogic, buildOnlineDiscussView: buildOnlineDiscussViewLogic, normalizeLogFold: normalizeLogFoldLogic, buildLogFoldView: buildLogFoldViewLogic, withLogFolded: withLogFoldedLogic, buildAchievementsView: buildAchievementsViewLogic, buildAchievementsChipsView: buildAchievementsChipsViewLogic, buildCutinItem: buildCutinItemLogic, buildCutinFaceHtml: buildCutinFaceHtmlLogic, buildCutinView: buildCutinViewLogic, cutinSfxFor: cutinSfxForLogic, SPEECH_BUBBLE_MS, buildSpeechBubbleItem: buildSpeechBubbleItemLogic, buildSpeechBubbleView: buildSpeechBubbleViewLogic, pickNextSpeechBubble: pickNextSpeechBubbleLogic, buildShakeView: buildShakeViewLogic, buildConfettiView: buildConfettiViewLogic, CONFETTI_REMOVE_MS, buildStageBounceView: buildStageBounceViewLogic, buildStageEventMotionView: buildStageEventMotionViewLogic, buildGhostWalkerView: buildGhostWalkerViewLogic, buildStageFlashView: buildStageFlashViewLogic, OWN_ACTION_FAMILIES, buildOwnActionMotionView: buildOwnActionMotionViewLogic, buildNightCutinsView: buildNightCutinsViewLogic, buildOnlineNightCutinsView: buildOnlineNightCutinsViewLogic, buildRevealMouseView: buildRevealMouseViewLogic } = globalThis.FakeBloomLogic;
 
   const ICON_IMGS = {}; // filled by loadIcons() from icons/<slug>.b64
 
@@ -1336,6 +1341,8 @@
     }
     state = {
       day: 1,
+      soloTalksLeft: SOLO_TALK_LIMIT_PER_DAY,
+      soloTalkUsedKeys: [],
       phase: "night",
       mode: gameSettings.mode,
       pnpIndex: 0,
@@ -1772,7 +1779,33 @@
     if (e.target === el("roleInfoBackdrop")) closeRoleInfo();
   });
 
+  function soloDiscussView() {
+    if (online.gameStarted || state?.mode === "pnp" || state?.phase !== "discussion") return null;
+    const me = state.players[state.playerId];
+    if (!me?.alive) return null;
+    const target = state.players[state.selectedId];
+    const valid = target?.alive && target.id !== me.id;
+    return buildSoloDiscussView({
+      selectedTargetName: valid ? target.name : null,
+      selectedTargetId: valid ? target.id : null,
+      meAlive: me.alive,
+      talksLeft: state.soloTalksLeft,
+      usedKeys: state.soloTalkUsedKeys,
+    });
+  }
+
+  function renderSoloDiscussPanel() {
+    const view = soloDiscussView();
+    el("soloDiscussPanel").classList.toggle("hidden", !view);
+    if (!view) return;
+    el("soloDiscussHint").textContent = view.hint;
+    el("soloTalkPhrases").innerHTML = view.phrases.map(p =>
+      `<button type="button" data-phrase-id="${p.id}"${p.disabled ? " disabled" : ""}>${p.text}</button>`
+    ).join("");
+  }
+
   function draw() {
+    renderSoloDiscussPanel();
     el("gameScreen").classList.remove("online-game");
     applyLogFold();
     if (document.body && document.body.dataset) document.body.dataset.phase = state.phase;
@@ -1841,7 +1874,7 @@
     if (state.phase === "discussion") {
       if (pnp && state.pnpStep !== "mouseAction") return;
       const actor = state.players[pnp ? state.pnpMouseId : state.playerId];
-      if (!canUseMouse(actor)) return;
+      if (pnp ? !canUseMouse(actor) : !actor?.alive) return;
       if (id === actor.id) {
         if (!pnp) return;
         finishMouseInput();
@@ -2325,6 +2358,8 @@
   }
 
   function startDiscussion() {
+    state.soloTalksLeft = SOLO_TALK_LIMIT_PER_DAY;
+    state.soloTalkUsedKeys = [];
     state.phase = "discussion";
     // 前の議論の吹き出しが残っていれば消す。
     clearSpeechBubbles();
@@ -3196,6 +3231,7 @@
   // state ではなくサーバーから届いた player view だけにする。
   // ソロ／パス＆プレイの state には触らない（draw() は呼ばない）。
   function renderOnlineGame() {
+    el("soloDiscussPanel").classList.add("hidden");
     const view = buildOnlineGameViewLogic(online.view, { selectedId: online.selectedId, iconImgs: ICON_IMGS });
     if (!view) return;
     el("gameScreen").classList.add("online-game");
@@ -3932,6 +3968,20 @@
   el("onlineStartBtn").onclick = () => { sendOnline({ type: "startGame" }); };
   // 議論パネルの操作は委譲で受ける（定型文ボタンは discussionStarted の
   // たびに描き直すため）。対象が必要な文言は選んだ対象を付けて送る。
+  el("soloTalkPhrases").addEventListener("click", (event) => {
+    const btn = event.target?.closest?.("button[data-phrase-id]");
+    if (!btn || btn.disabled) return;
+    const phrase = soloDiscussView()?.phrases.find(p => p.id === btn.dataset.phraseId);
+    if (!phrase || phrase.disabled) return;
+    const me = state.players[state.playerId];
+    const talk = applyCannedTalk(state.players, me.id, phrase.id, state.selectedId);
+    if (!talk) return;
+    sayDialogue(me.id, `${me.name}：${talk.text}`, talk.text);
+    state.soloTalksLeft--;
+    state.soloTalkUsedKeys.push(`${talk.phraseId}:${talk.targetId ?? ""}`);
+    draw();
+  });
+
   el("onlineTalkPhrases").addEventListener("click", (event) => {
     const btn = event.target && event.target.closest ? event.target.closest("button[data-phrase-id]") : null;
     if (!btn || btn.disabled) return;
