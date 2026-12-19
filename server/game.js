@@ -46,6 +46,7 @@ const {
   buildHighlights,
   buildResultSummary,
   CANNED_TALKS,
+  applyCannedTalk,
   FREE_TALK_MAX_LENGTH,
 } = require("../game-logic.js");
 
@@ -301,6 +302,7 @@ function startDiscussion(game, random) {
   if (!game || game.phase !== "morning") return null;
   game.phase = "discussion";
   game.discussionDone = new Set();
+  game.appliedTalkKeys = new Set();
   const alive = game.players.filter((p) => p.alive);
   const events = planDiscussionTalks(game, alive, { random });
   return events.map((e) => {
@@ -373,12 +375,9 @@ function submitTalk(game, playerId, input) {
   const text = input && input.text;
   if ((phraseId == null) === (text == null)) return "bad_talk";
   if (phraseId != null) {
-    const phrase = CANNED_TALKS.find((c) => c.id === phraseId);
-    if (!phrase) return "bad_talk";
-    if (!phrase.needsTarget) return { speakerId: playerId, text: phrase.text };
-    const target = game.players.find((x) => x.id === input.targetId);
-    if (!target || !target.alive || target.id === playerId) return "invalid_target";
-    return { speakerId: playerId, text: phrase.text.replaceAll("{target}", target.name) };
+    const talk = applyCannedTalk(game.players, playerId, phraseId, input.targetId, game.appliedTalkKeys);
+    if (!talk) return CANNED_TALKS.some(c => c.id === phraseId) ? "invalid_target" : "bad_talk";
+    return { speakerId: playerId, text: talk.text };
   }
   if (typeof text !== "string") return "bad_talk";
   const trimmed = text.trim();

@@ -3889,7 +3889,7 @@ test("ソロ議論で村ガールが説得でき、同じ組の再使用と4回�
   say("agree");
   say("ask");
   assert.equal(s.soloTalksLeft, 0);
-  assert.equal(phrases.innerHTML.match(/ disabled/g).length, 8);
+  assert.equal(phrases.innerHTML.match(/ disabled/g).length, 19);
   say("wait");
   assert.equal(log.length, count + 2);
   s.phase = "morning";
