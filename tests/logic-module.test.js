@@ -4334,17 +4334,20 @@ test("buildOnlineGameView：不正な入力は null・入力を変更しない",
   assert.equal(JSON.stringify(fixture), before);
 });
 
-test("CANNED_TALKS：議論の定型文は8件で、対象あり3件・対象なし5件", () => {
-  assert.equal(Logic.CANNED_TALKS.length, 8);
+test("CANNED_TALKS：議論の定型文は19件で、対象あり8件・対象なし11件", () => {
+  assert.equal(Logic.CANNED_TALKS.length, 19);
   assert.ok(Logic.CANNED_TALKS.every((c) => typeof c.id === "string" && typeof c.text === "string" && typeof c.needsTarget === "boolean"));
-  assert.deepEqual(Logic.CANNED_TALKS.filter((c) => c.needsTarget).map((c) => c.id), ["suspicious", "innocent", "ask"]);
+  assert.deepEqual(Logic.CANNED_TALKS.filter((c) => c.needsTarget).map((c) => c.id), [
+    "suspicious", "innocent", "ask", "reportBlack", "reportWhite", "reportNeutral",
+    "guardedLastNight", "trackedLastNight",
+  ]);
   assert.ok(Logic.CANNED_TALKS.filter((c) => c.needsTarget).every((c) => c.text.includes("{target}")));
   assert.equal(Logic.FREE_TALK_MAX_LENGTH, 100);
 });
 
 test("buildOnlineDiscussView：対象未選択では対象あり文言が無効で「？」表示になる", () => {
   const view = Logic.buildOnlineDiscussView({ selectedTargetName: null, meAlive: true, discussionDoneSent: false });
-  assert.equal(view.phrases.length, 8);
+  assert.equal(view.phrases.length, 19);
   const suspicious = view.phrases.find((p) => p.id === "suspicious");
   assert.equal(suspicious.needsTarget, true);
   assert.equal(suspicious.disabled, true);
@@ -4474,8 +4477,29 @@ function soloListeners() {
   }));
 }
 
+test("名乗り・報告・証言の順に追加し、対象が必要な文言だけに置換箇所がある", () => {
+  const added = Logic.CANNED_TALKS.slice(8);
+  assert.deepEqual(added.map(p => p.id), [
+    "claimSeer", "claimGuardian", "claimTracker", "claimVillager",
+    "reportBlack", "reportWhite", "reportNeutral",
+    "guardedLastNight", "trackedLastNight", "blockedLastNight", "stayedHome",
+  ]);
+  for (const p of added) assert.equal(p.needsTarget, p.text.includes("{target}"), p.id);
+});
+
+test("夜行動の証言は対象名を入れても疑念を変えない", () => {
+  const players = soloListeners();
+  for (const [id, action] of [["guardedLastNight", "守った"], ["trackedLastNight", "追跡した"]]) {
+    assert.equal(Logic.applyCannedTalk(players, 1, id, 0).text, "昨夜は 参加者0 を" + action);
+    assert.deepEqual(players, soloListeners());
+  }
+});
+
 test("ソロ定型文は生存中の第三者だけの私的な疑念を変える", () => {
-  for (const [phraseId, delta] of [["suspicious", 1], ["innocent", -1], ["ask", 0.5]]) {
+  for (const [phraseId, delta] of [
+    ["suspicious", 1], ["innocent", -1], ["ask", 0.5],
+    ["reportBlack", 2], ["reportWhite", -2], ["reportNeutral", 1],
+  ]) {
     const players = soloListeners();
     const expected = soloListeners();
     for (const id of [2, 3]) expected[id].privateSuspicion[0] += delta;

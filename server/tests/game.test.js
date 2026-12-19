@@ -601,9 +601,39 @@ test("submitTalk：定型文・自由入力の検証（対象・長さ・両方�
   assert.equal(submitTalk(gameBothNeedInput(), 0, { phraseId: "agree" }), "not_discussion");
   assert.equal(submitTalk(null, 0, { phraseId: "agree" }), "no_game");
   // 定型文の一覧と自由入力の上限が想定どおり。
-  assert.equal(CANNED_TALKS.length, 8);
+  assert.equal(CANNED_TALKS.length, 19);
   assert.ok(CANNED_TALKS.every((c) => typeof c.id === "string" && typeof c.text === "string"));
   assert.equal(FREE_TALK_MAX_LENGTH, 100);
+});
+
+test("submitTalk：黒報告は毎回配信し、疑念は同じ組につき議論ごとに一度だけ更新する", () => {
+  const { game } = gameInDiscussion();
+  const cpu = game.players.find(p => p.alive && p.isCpu);
+  const score = () => cpu.privateSuspicion?.[0] ?? 0;
+  const report = { phraseId: "reportBlack", targetId: 0 };
+  const expected = { speakerId: 1, text: game.players[0].name + " を占ったら黒だった" };
+  const before = score();
+  assert.deepEqual(submitTalk(game, 1, report), expected);
+  assert.equal(score(), before + 2);
+  assert.deepEqual(submitTalk(game, 1, report), expected);
+  assert.equal(score(), before + 2);
+  assert.deepEqual(submitTalk(game, 1, { text: expected.text }), expected);
+  assert.equal(score(), before + 2);
+
+  game.day++;
+  game.phase = "morning";
+  startDiscussion(game, seededRandom(201));
+  const next = score();
+  assert.deepEqual(submitTalk(game, 1, report), expected);
+  assert.equal(score(), next + 2);
+});
+
+test("submitTalk：占い師の名乗りは対象不要で疑念を変えない", () => {
+  const { game } = gameInDiscussion();
+  const before = structuredClone(game.players);
+  assert.deepEqual(submitTalk(game, 1, { phraseId: "claimSeer" }),
+    { speakerId: 1, text: "私は見習い占い師です" });
+  assert.deepEqual(game.players, before);
 });
 
 test("markDiscussionDone と discussionComplete：生存中の人間全員分で議論が終わる", () => {

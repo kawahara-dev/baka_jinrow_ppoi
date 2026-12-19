@@ -441,21 +441,40 @@
     { id: "wait", text: "まだ様子見したい", needsTarget: false },
     { id: "unite", text: "票を合わせよう", needsTarget: false },
     { id: "noInfo", text: "情報が足りないな", needsTarget: false },
+    { id: "claimSeer", text: "私は見習い占い師です", needsTarget: false },
+    { id: "claimGuardian", text: "私は守り手です", needsTarget: false },
+    { id: "claimTracker", text: "私は追跡係です", needsTarget: false },
+    { id: "claimVillager", text: "私は村ガールです", needsTarget: false },
+    { id: "reportBlack", text: "{target} を占ったら黒だった", needsTarget: true },
+    { id: "reportWhite", text: "{target} を占ったら白だった", needsTarget: true },
+    { id: "reportNeutral", text: "{target} を占ったら第三勢力だった", needsTarget: true },
+    { id: "guardedLastNight", text: "昨夜は {target} を守った", needsTarget: true },
+    { id: "trackedLastNight", text: "昨夜は {target} を追跡した", needsTarget: true },
+    { id: "blockedLastNight", text: "昨夜は妨害された", needsTarget: false },
+    { id: "stayedHome", text: "昨夜は家にいた", needsTarget: false },
   ];
   const SOLO_TALK_LIMIT_PER_DAY = 3;
 
   // 発言の成立を確認してから、生存中の第三者の私的な疑念だけを更新する。
-  function applyCannedTalk(players, speakerId, phraseId, targetId) {
+  function applyCannedTalk(players, speakerId, phraseId, targetId, appliedKeys) {
     const phrase = CANNED_TALKS.find(c => c.id === phraseId);
     if (!phrase || !players.some(p => p.id === speakerId && p.alive)) return null;
     if (!phrase.needsTarget) return { speakerId, phraseId, targetId: null, text: phrase.text };
 
     const target = players.find(p => p.id === targetId && p.alive);
     if (!target || targetId === speakerId) return null;
-    const delta = { suspicious: 1, innocent: -1, ask: 0.5 }[phraseId];
-    for (const listener of players) {
-      if (listener.alive && listener.id !== speakerId && listener.id !== targetId) {
-        addPrivateSuspicion(listener, targetId, delta);
+    const delta = {
+      suspicious: 1, innocent: -1, ask: 0.5,
+      reportBlack: 2, reportWhite: -2, reportNeutral: 1,
+    }[phraseId];
+    // オンラインでは再送も配信し、同じ組の疑念更新だけを省く。
+    const key = `${speakerId}:${phraseId}:${targetId}`;
+    if (delta !== undefined && !appliedKeys?.has(key)) {
+      appliedKeys?.add(key);
+      for (const listener of players) {
+        if (listener.alive && listener.id !== speakerId && listener.id !== targetId) {
+          addPrivateSuspicion(listener, targetId, delta);
+        }
       }
     }
     return { speakerId, phraseId, targetId, text: phrase.text.replaceAll("{target}", () => target.name) };
