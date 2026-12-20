@@ -1953,7 +1953,7 @@ test("ブラウザ側の draw は共有モジュールの buildCardsView と同�
     FB.draw();
     // ハーネスでは ICON_IMGS が空（fetch が失敗扱い）のため、モジュール
     // 側にも iconImgs: {} を渡して比べる。
-    const views = Logic.buildCardsView(s.players, { selectedId: s.selectedId, iconImgs: {}, playerId: s.mode === "pnp" ? null : s.playerId });
+    const views = Logic.buildCardsView(s.players, { ineligibleIds: Logic.ineligibleTargetIds(s), selectedId: s.selectedId, iconImgs: {}, playerId: s.mode === "pnp" ? null : s.playerId });
     const cards = elements.get("cards").children;
     assert.equal(cards.length, s.players.length, `${label}：カードの枚数`);
     for (let i = 0; i < views.length; i++) {
@@ -1965,13 +1965,13 @@ test("ブラウザ側の draw は共有モジュールの buildCardsView と同�
       assert.equal(card.getAttribute("role"), "button", `${label}：${view.id} の role`);
       assert.equal(card.getAttribute("aria-label"), view.ariaLabel, `${label}：${view.id} の aria-label`);
       assert.equal(card.tabIndex, view.tabIndex, `${label}：${view.id} の tabIndex`);
-      assert.equal(card.getAttribute("aria-disabled"), view.ariaDisabled ? "true" : null, `${label}：${view.id} の aria-disabled`);
+      assert.equal(card.getAttribute("aria-disabled"), String(view.ariaDisabled), `${label}：${view.id} の aria-disabled`);
       assert.equal(card.innerHTML, view.innerHtml, `${label}：${view.id} の中身 HTML`);
     }
     // 別レルムのオブジェクトは deepStrictEqual がプロトタイプ差で
     // 失敗するため JSON で比べる（PR #80 の教訓と同じ）。
     assert.equal(
-      JSON.stringify(FB.buildCardsViewLogic(s.players, { selectedId: s.selectedId, iconImgs: {}, playerId: s.mode === "pnp" ? null : s.playerId })),
+      JSON.stringify(FB.buildCardsViewLogic(s.players, { ineligibleIds: Logic.ineligibleTargetIds(s), selectedId: s.selectedId, iconImgs: {}, playerId: s.mode === "pnp" ? null : s.playerId })),
       JSON.stringify(views),
       `${label}：ハーネス経由のモジュール関数とも同一`
     );
@@ -2056,10 +2056,10 @@ test("buildDrawView：夜のソロは夜行動ボタンだけが出て、他は�
   assert.equal(view.dayText, "2");
   assert.equal(view.phaseText, "夜行動");
   assert.equal(view.roleCardHidden, false);
-  assert.deepEqual(view.actionBtn, { text: "夜行動を実行", hidden: false });
-  assert.deepEqual(view.voteBtn, { text: "投票する", hidden: true });
+  assert.deepEqual(view.actionBtn, { text: "🔮 占う相手を選んでね", hidden: false, disabled: true });
+  assert.deepEqual(view.voteBtn, { text: "投票する", hidden: true, disabled: false });
   assert.deepEqual(view.nextBtn, { hidden: true });
-  assert.deepEqual(view.mouseBtn, { hidden: true });
+  assert.deepEqual(view.mouseBtn, { text: "🐭 役職を公開", hidden: true, disabled: false });
   assert.deepEqual(view.pnpBanner, { hidden: true });
 });
 
@@ -2072,18 +2072,18 @@ test("buildDrawView：朝・議論は次へボタンが出て、投票は投票�
   const morning = Logic.buildDrawView({ ...base, phase: "morning" });
   assert.equal(morning.phaseText, "朝の報告");
   assert.deepEqual(morning.nextBtn, { hidden: false });
-  assert.deepEqual(morning.actionBtn, { text: "報告を読む", hidden: true });
+  assert.deepEqual(morning.actionBtn, { text: "報告を読む", hidden: true, disabled: false });
   const discussion = Logic.buildDrawView({ ...base, phase: "discussion" });
   assert.equal(discussion.phaseText, "昼の議論");
   assert.deepEqual(discussion.nextBtn, { hidden: false });
   const vote = Logic.buildDrawView({ ...base, phase: "vote" });
   assert.equal(vote.phaseText, "投票");
-  assert.deepEqual(vote.voteBtn, { text: "投票する", hidden: false });
+  assert.deepEqual(vote.voteBtn, { text: "🗳️ 投票先を選んでね", hidden: false, disabled: true });
   assert.deepEqual(vote.nextBtn, { hidden: true });
   const end = Logic.buildDrawView({ ...base, phase: "end" });
   assert.equal(end.phaseText, "勝敗");
-  assert.deepEqual(end.actionBtn, { text: "-", hidden: true });
-  assert.deepEqual(end.voteBtn, { text: "投票する", hidden: true });
+  assert.deepEqual(end.actionBtn, { text: "-", hidden: true, disabled: false });
+  assert.deepEqual(end.voteBtn, { text: "投票する", hidden: true, disabled: false });
   assert.deepEqual(end.nextBtn, { hidden: true });
 });
 
@@ -2093,19 +2093,19 @@ test("buildDrawView：議論で生存中の未使用マウスにボタンが出�
     day: 1, phase: "discussion", mode: "solo", playerId: 0,
     pnpNightInputPending: null, pnpVoteInputPending: null,
   };
-  assert.deepEqual(Logic.buildDrawView({ ...base, players: [mouse] }).mouseBtn, { hidden: false });
-  assert.deepEqual(Logic.buildDrawView({ ...base, players: [{ ...mouse, mouseUsed: true }] }).mouseBtn, { hidden: true }, "使い済みは出ない");
-  assert.deepEqual(Logic.buildDrawView({ ...base, players: [{ ...mouse, roleKey: "guardian" }] }).mouseBtn, { hidden: true }, "マウス以外は出ない");
+  assert.deepEqual(Logic.buildDrawView({ ...base, players: [mouse] }).mouseBtn, { text: "🐭 公開する相手を選んでね", hidden: false, disabled: true });
+  assert.deepEqual(Logic.buildDrawView({ ...base, players: [{ ...mouse, mouseUsed: true }] }).mouseBtn, { text: "🐭 役職を公開", hidden: true, disabled: false }, "使い済みは出ない");
+  assert.deepEqual(Logic.buildDrawView({ ...base, players: [{ ...mouse, roleKey: "guardian" }] }).mouseBtn, { text: "🐭 役職を公開", hidden: true, disabled: false }, "マウス以外は出ない");
   const dead = { ...mouse, alive: false };
-  assert.deepEqual(Logic.buildDrawView({ ...base, players: [dead] }).mouseBtn, { hidden: true });
+  assert.deepEqual(Logic.buildDrawView({ ...base, players: [dead] }).mouseBtn, { text: "🐭 役職を公開", hidden: true, disabled: false });
   const pnp = { ...base, mode: "pnp", playerId: 1, humanPlayerIds: [0], players: [mouse] };
-  assert.deepEqual(Logic.buildDrawView(pnp).mouseBtn, { hidden: false });
-  assert.deepEqual(Logic.buildDrawView({ ...pnp, humanPlayerIds: [] }).mouseBtn, { hidden: true });
-  assert.deepEqual(Logic.buildDrawView({ ...pnp, players: [dead] }).mouseBtn, { hidden: true });
-  assert.deepEqual(Logic.buildDrawView({ ...pnp, players: [{ ...mouse, mouseUsed: true }] }).mouseBtn, { hidden: true });
-  assert.deepEqual(Logic.buildDrawView({ ...base, phase: "night", players: [mouse] }).mouseBtn, { hidden: true }, "議論以外は出ない");
+  assert.deepEqual(Logic.buildDrawView(pnp).mouseBtn, { text: "🐭 役職を公開", hidden: false, disabled: false });
+  assert.deepEqual(Logic.buildDrawView({ ...pnp, humanPlayerIds: [] }).mouseBtn, { text: "🐭 役職を公開", hidden: true, disabled: false });
+  assert.deepEqual(Logic.buildDrawView({ ...pnp, players: [dead] }).mouseBtn, { text: "🐭 役職を公開", hidden: true, disabled: false });
+  assert.deepEqual(Logic.buildDrawView({ ...pnp, players: [{ ...mouse, mouseUsed: true }] }).mouseBtn, { text: "🐭 役職を公開", hidden: true, disabled: false });
+  assert.deepEqual(Logic.buildDrawView({ ...base, phase: "night", players: [mouse] }).mouseBtn, { text: "🐭 役職を公開", hidden: true, disabled: false }, "議論以外は出ない");
   // バカがマウスを表示役職にしていても、自分はマウスとして扱われる。
-  assert.deepEqual(Logic.buildDrawView({ ...base, players: [{ ...mouse, roleKey: "baka", fakeDisplayRoleKey: "mouse" }] }).mouseBtn, { hidden: false });
+  assert.deepEqual(Logic.buildDrawView({ ...base, players: [{ ...mouse, roleKey: "baka", fakeDisplayRoleKey: "mouse" }] }).mouseBtn, { text: "🐭 公開する相手を選んでね", hidden: false, disabled: true });
 });
 
 test("buildDrawView：パス＆プレイは役職カードが隠れ、入力中は専用文言と手番バナーが出る", () => {
@@ -2116,10 +2116,10 @@ test("buildDrawView：パス＆プレイは役職カードが隠れ、入力中�
   };
   const night = Logic.buildDrawView({ ...base, phase: "night", pnpNightInputPending: 0 });
   assert.equal(night.roleCardHidden, true);
-  assert.deepEqual(night.actionBtn, { text: "この対象で決める", hidden: false });
+  assert.deepEqual(night.actionBtn, { text: "🔮 占う相手を選んでね", hidden: false, disabled: true });
   assert.deepEqual(night.pnpBanner, { hidden: false });
   const vote = Logic.buildDrawView({ ...base, phase: "vote", pnpVoteInputPending: 1 });
-  assert.deepEqual(vote.voteBtn, { text: "この相手に投票する", hidden: false });
+  assert.deepEqual(vote.voteBtn, { text: "🗳️ 投票先を選んでね", hidden: false, disabled: true });
   assert.deepEqual(vote.pnpBanner, { hidden: false });
   const idle = Logic.buildDrawView({ ...base, phase: "discussion" });
   assert.equal(idle.roleCardHidden, true);
@@ -2130,10 +2130,10 @@ test("buildDrawView：state がないときはすべて非表示の表示を返�
   const view = Logic.buildDrawView(null);
   assert.equal(view.dayText, "");
   assert.equal(view.phaseText, "");
-  assert.deepEqual(view.actionBtn, { text: "実行", hidden: true });
-  assert.deepEqual(view.voteBtn, { text: "投票する", hidden: true });
+  assert.deepEqual(view.actionBtn, { text: "実行", hidden: true, disabled: false });
+  assert.deepEqual(view.voteBtn, { text: "投票する", hidden: true, disabled: false });
   assert.deepEqual(view.nextBtn, { hidden: true });
-  assert.deepEqual(view.mouseBtn, { hidden: true });
+  assert.deepEqual(view.mouseBtn, { text: "🐭 役職を公開", hidden: true, disabled: false });
   assert.deepEqual(view.pnpBanner, { hidden: true });
 });
 
@@ -2392,7 +2392,7 @@ test("ブラウザ側の showRoleInfo は共有モジュールの buildRoleInfoV
 });
 
 test("normalizeLogFold：有効な値はそのまま、不正・欠け・null は既定値に戻る", () => {
-  const valid = { dialogue: false, action: true };
+  const valid = { dialogue: false, action: true, self: true };
   assert.deepEqual(Logic.normalizeLogFold(valid), valid);
   assert.deepEqual(Logic.normalizeLogFold(null), Logic.LOG_FOLD_DEFAULT);
   assert.deepEqual(Logic.normalizeLogFold(undefined), Logic.LOG_FOLD_DEFAULT);
@@ -2400,9 +2400,9 @@ test("normalizeLogFold：有効な値はそのまま、不正・欠け・null �
   assert.deepEqual(Logic.normalizeLogFold(42), Logic.LOG_FOLD_DEFAULT);
   // 片方だけ不正な値は、その片方だけ既定（たたむ）に戻る。
   assert.deepEqual(Logic.normalizeLogFold({ dialogue: false, action: "yes" }),
-    { dialogue: false, action: true });
+    { dialogue: false, action: true, self: true });
   assert.deepEqual(Logic.normalizeLogFold({ dialogue: "no" }),
-    { dialogue: true, action: true });
+    { dialogue: true, action: true, self: true });
   assert.deepEqual(Logic.normalizeLogFold({}), Logic.LOG_FOLD_DEFAULT);
   assert.deepEqual(Logic.normalizeLogFold({ ...valid, extra: true }), valid);
 });
@@ -2414,11 +2414,12 @@ test("normalizeLogFold：入力を変更しない（純粋関数）", () => {
   assert.equal(JSON.stringify(parsed), before);
 });
 
-test("buildLogFoldView：既定は両方たたみ、開いた方は文言と aria が変わる", () => {
+test("buildLogFoldView：既定は全てたたみ、開いた方は文言と aria が変わる", () => {
   const view = Logic.buildLogFoldView(Logic.LOG_FOLD_DEFAULT);
   assert.deepEqual(view, [
     { key: "dialogue", logId: "dialogueLog", toggleId: "dialogueLogToggle", hidden: true, ariaExpanded: "false", text: "▸ セリフ" },
     { key: "action", logId: "actionLog", toggleId: "actionLogToggle", hidden: true, ariaExpanded: "false", text: "▸ 行動ログ" },
+    { key: "self", logId: "selfLog", toggleId: "selfLogToggle", hidden: true, ariaExpanded: "false", text: "▸ 自分の結果" },
   ]);
   const opened = Logic.buildLogFoldView({ dialogue: false, action: true });
   assert.equal(opened[0].hidden, false);
@@ -2441,10 +2442,10 @@ test("buildLogFoldView：不正な値・null でも既定で表示し、入力�
 
 test("withLogFolded：指定したキーだけ変え、未知のキー・非オブジェクトは null", () => {
   const base = { dialogue: true, action: true };
-  assert.deepEqual(Logic.withLogFolded(base, "dialogue", false), { dialogue: false, action: true });
-  assert.deepEqual(Logic.withLogFolded(base, "action", 1), { dialogue: true, action: true });
+  assert.deepEqual(Logic.withLogFolded(base, "dialogue", false), { dialogue: false, action: true, self: true });
+  assert.deepEqual(Logic.withLogFolded(base, "action", 1), { dialogue: true, action: true, self: true });
   assert.deepEqual(Logic.withLogFolded({ dialogue: false, action: "yes" }, "action", false),
-    { dialogue: false, action: false });
+    { dialogue: false, action: false, self: true });
   assert.equal(Logic.withLogFolded(base, "no-such-key", false), null);
   assert.equal(Logic.withLogFolded(null, "dialogue", false), null);
   assert.equal(Logic.withLogFolded("not-an-object", "dialogue", false), null);
@@ -2468,15 +2469,15 @@ test("ブラウザ側の applyLogFold／setLogFolded は共有モジュールの
   assertMatchesView();
   FB.setLogFolded("dialogue", false);
   assert.equal(JSON.stringify(FB.logFold), JSON.stringify(Logic.withLogFolded(Logic.LOG_FOLD_DEFAULT, "dialogue", false)));
-  assert.equal(localStorage.getItem(FB.LOG_FOLD_KEY), JSON.stringify({ dialogue: false, action: true }));
+  assert.equal(localStorage.getItem(FB.LOG_FOLD_KEY), JSON.stringify({ dialogue: false, action: true, self: true }));
   assertMatchesView();
   FB.toggleLogFold("action");
-  assert.equal(JSON.stringify(FB.logFold), JSON.stringify({ dialogue: false, action: false }));
+  assert.equal(JSON.stringify(FB.logFold), JSON.stringify({ dialogue: false, action: false, self: true }));
   assertMatchesView();
   const before = JSON.stringify(FB.logFold);
   FB.setLogFolded("no-such-key", false);
   assert.equal(JSON.stringify(FB.logFold), before, "未知のキーでは状態も保存も変わらない");
-  assert.equal(localStorage.getItem(FB.LOG_FOLD_KEY), JSON.stringify({ dialogue: false, action: false }));
+  assert.equal(localStorage.getItem(FB.LOG_FOLD_KEY), JSON.stringify({ dialogue: false, action: false, self: true }));
   assertMatchesView();
 });
 
@@ -4546,4 +4547,122 @@ test("ソロ議論のボタンは対象・使用済みの組・残り回数・�
   for (const opts of [{ talksLeft: 0 }, { talksLeft: -1 }, { meAlive: false }]) {
     assert.ok(view(opts).phrases.every(p => p.disabled));
   }
+});
+
+function confirmState(roleKey, overrides = {}) {
+  return {
+    phase: "night", mode: "solo", playerId: 0,
+    players: [
+      { id: 0, alive: true, name: "ルナ", roleKey },
+      { id: 1, alive: true, name: "ミオ", roleKey: "villager" },
+    ],
+    ...overrides,
+  };
+}
+
+test("buildDrawView：夜能力と表示役職ごとの選択案内・確定文言", () => {
+  for (const [role, prompt, verb] of [
+    ["apprenticeSeer", "占う相手", "を占う"],
+    ["guardian", "守る相手", "を守る"],
+    ["tracker", "追跡する相手", "を追跡する"],
+    ["police", "足止めする相手", "を足止めする"],
+    ["lookout", "見張る家", "の家を見張る"],
+    ["trapper", "罠をしかける家", "の家に罠をしかける"],
+    ["doctor", "診察する相手", "を診察する"],
+    ["fakeGirl", "襲撃する相手", "を襲撃する"],
+    ["mimic", "襲撃する相手", "を襲撃する"],
+    ["bomber", "爆弾をしかける相手", "に爆弾をしかける"],
+  ]) {
+    const state = confirmState(role);
+    const icon = Logic.ROLES[role].icon;
+    assert.deepEqual(Logic.buildDrawView(state).actionBtn,
+      { text: icon + " " + prompt + "を選んでね", hidden: false, disabled: true });
+    state.selectedId = 1;
+    const expected = { text: icon + " ミオ" + verb, hidden: false, disabled: false };
+    assert.deepEqual(Logic.buildDrawView(state).actionBtn, expected);
+    Object.assign(state.players[0], { roleKey: "baka", fakeDisplayRoleKey: role });
+    assert.deepEqual(Logic.buildDrawView(state).actionBtn, expected);
+  }
+});
+
+test("buildDrawView：能力入力と投票・マウスの対象名", () => {
+  for (const [role, icon, verb] of [["mimic", "🪞", "盗み見る"], ["fakeGirl", "🎭", "妨害する"]]) {
+    const state = confirmState(role, { mode: "pnp", pnpStep: "nightFakeAbility", pnpNightInputPending: 0 });
+    assert.deepEqual(Logic.buildDrawView(state).actionBtn,
+      { text: icon + " " + verb + "相手を選んでね", hidden: false, disabled: true });
+    state.selectedId = 1;
+    assert.deepEqual(Logic.buildDrawView(state).actionBtn,
+      { text: icon + " ミオを" + verb, hidden: false, disabled: false });
+  }
+  const state = confirmState("mouse", { phase: "vote", selectedId: 1 });
+  assert.deepEqual(Logic.buildDrawView(state).voteBtn,
+    { text: "🗳️ ミオに投票する", hidden: false, disabled: false });
+  state.phase = "discussion";
+  assert.deepEqual(Logic.buildDrawView(state).mouseBtn,
+    { text: "🐭 ミオの役職を公開", hidden: false, disabled: false });
+});
+
+test("ineligibleTargetIds：選択できる場面と対象外の生存者だけを区別する", () => {
+  const ids = Logic.ineligibleTargetIds;
+  assert.deepEqual(ids(confirmState("guardian")), []);
+  assert.deepEqual(ids(confirmState("tracker")), [0]);
+  assert.deepEqual(ids(confirmState("villager")), []);
+  for (const phase of ["morning", "end"]) assert.deepEqual(ids(confirmState("tracker", { phase })), []);
+  for (const phase of ["vote", "discussion"]) {
+    const state = confirmState("villager", { phase });
+    assert.deepEqual(ids(state), [0]);
+    state.players[0].alive = false;
+    assert.deepEqual(ids(state), []);
+  }
+  const state = confirmState("mimic", { mode: "pnp", pnpNightInputPending: 0, pnpStep: "nightFakeAbility" });
+  state.players.push({ id: 2, roleKey: "fakeGirl", alive: true }, { id: 3, roleKey: "fakeGirl", alive: false });
+  assert.deepEqual(ids(state), [0, 2]);
+  assert.deepEqual(ids({ ...state, phase: "discussion", pnpStep: "mouseAction" }), []);
+  assert.deepEqual(ids({ ...state, phase: "vote", pnpVoteInputPending: 0 }), [0]);
+});
+
+test("buildCardsView：対象外カードは名前を読み上げ、タブ移動から除く", () => {
+  const [card, other] = Logic.buildCardsView(confirmState("tracker").players, { ineligibleIds: [0] });
+  assert.match(card.className, /^card .* ineligible$/);
+  assert.match(card.ariaLabel, /、対象外$/);
+  assert.equal(card.tabIndex, -1);
+  assert.equal(card.ariaDisabled, true);
+  assert.equal(card.ineligible, true);
+  assert.equal(other.ineligible, false);
+  assert.equal(other.tabIndex, 0);
+});
+
+test("buildOnlineGameView：送信済みでも再選択まで無効、選択後は変更表示", () => {
+  const fixture = onlineGameViewFixture();
+  const sent = { nightSentId: 0, voteSentId: 0 };
+  const night = Logic.buildOnlineGameView(fixture, sent);
+  assert.deepEqual(night.actionBtn, { text: "🔮 占う相手を選んでね", hidden: false, disabled: true });
+  assert.equal(night.cards[0].ineligible, true);
+  const selected = { ...sent, selectedId: 1 };
+  assert.deepEqual(Logic.buildOnlineGameView(fixture, selected).actionBtn,
+    { text: "🔮 ミオを占う（変更）", hidden: false, disabled: false });
+  fixture.me.roleKey = "guardian";
+  assert.equal(Logic.buildOnlineGameView(fixture).cards[0].ineligible, false);
+  fixture.phase = "vote";
+  assert.equal(Logic.buildOnlineGameView(fixture, sent).voteBtn.disabled, true);
+  assert.deepEqual(Logic.buildOnlineGameView(fixture, selected).voteBtn,
+    { text: "🗳️ ミオに投票する（変更）", hidden: false, disabled: false });
+  fixture.phase = "discussion";
+  fixture.me.roleKey = "mouse";
+  assert.deepEqual(Logic.buildOnlineGameView(fixture, selected).mouseBtn,
+    { text: "🐭 ミオの役職を公開", hidden: false, disabled: false });
+  fixture.me.mouseUsed = true;
+  assert.equal(Logic.buildOnlineGameView(fixture, selected).mouseBtn.hidden, true);
+});
+
+test("ログタブは旧保存値を補い、開いた最初のパネルを選ぶ", () => {
+  const old = { dialogue: true, action: false };
+  assert.deepEqual(Logic.normalizeLogFold(old), { ...old, self: true });
+  assert.equal(Logic.initialActiveLogTab({}), null);
+  assert.equal(Logic.initialActiveLogTab({ self: false }), "self");
+  assert.equal(Logic.initialActiveLogTab({ ...old, self: false }), "action");
+  assert.equal(Logic.initialActiveLogTab({ ...old, dialogue: false }), "dialogue");
+  assert.deepEqual(Logic.buildLogTabsView(old, "action").map(t => [t.key, t.active, t.tabHidden]),
+    [["dialogue", false, true], ["action", true, false], ["self", false, true]]);
+  assert.ok(Logic.buildLogTabsView(old, null).every(t => t.tabHidden));
 });
