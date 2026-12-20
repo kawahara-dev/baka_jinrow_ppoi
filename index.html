@@ -555,13 +555,13 @@
     @keyframes cardIn { from { opacity: 0; transform: translateY(8px) scale(0.97); } to { opacity: 1; transform: none; } }
     .log p { animation: logIn 0.25s ease both; }
     @keyframes logIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
-    #actionBtn:not(.hidden), #voteBtn:not(.hidden), #nextBtn.vote-ready:not(.hidden) { animation: btnPulse 1.8s ease-in-out infinite; }
+    #actionBtn:not(.hidden):not(:disabled), #voteBtn:not(.hidden):not(:disabled), #mouseBtn:not(.hidden):not(:disabled), #nextBtn.vote-ready:not(.hidden) { animation: btnPulse 1.8s ease-in-out infinite; }
     @keyframes btnPulse { 0%,100% { box-shadow: 0 0 0 0 rgba(255, 111, 179, 0.45); } 50% { box-shadow: 0 0 0 9px rgba(255, 111, 179, 0); } }
     @media (prefers-reduced-motion: reduce) {
       .petals span, .confetti-piece, .cutin-band, .cutin-char, .cutin-face, .role-info-card, .card, .log p, .shake, .stage .walker.speaking .wbody,
       .stage .walker, .stage .walker .wbody, .stage.flash-red, .speech-bubble,
       .result-row.winner .avatar, .result-row.loser .avatar,
-      #actionBtn:not(.hidden), #voteBtn:not(.hidden), #nextBtn.vote-ready:not(.hidden) { animation: none !important; }
+      #actionBtn:not(.hidden):not(:disabled), #voteBtn:not(.hidden):not(:disabled), #mouseBtn:not(.hidden):not(:disabled), #nextBtn.vote-ready:not(.hidden) { animation: none !important; }
       .stage .walker .wme { animation: none !important; }
     }
     .avatar { font-size: 1.8rem; position: relative; width: 64px; height: 64px; margin: 0 auto; }
@@ -800,6 +800,16 @@
       padding: 6px 10px;
       color: var(--gold);
     }
+    .card.ineligible { cursor: not-allowed; }
+    .card.ineligible .avatar, .card.ineligible .card-main { opacity: 0.45; }
+    #logTabs { display: none; gap: 6px; }
+    #logTabs button { flex: 1; min-height: 40px; padding: 6px; background: #2a2145; color: white; }
+    #logTabs button.active { background: var(--gold); color: #241939; }
+    @media (min-width: 981px) {
+      #selfLogSection { grid-column: 1 / -1; }
+      #selfLog { height: clamp(110px, 18vh, 180px); }
+    }
+    #gameScreen #selfLogToggle::before { content: "🔒 "; }
     #gameScreen #dialogueLogToggle::before { content: "💬 "; }
     #gameScreen #actionLogToggle::before { content: "📝 "; }
     #gameScreen .log {
@@ -946,9 +956,10 @@
 
     @media (max-width: 980px) {
       .game-ui { grid-template-columns: 1fr; }
-      /* スマホ1画面化：≤980px でもログ2つを横並びのままにする
-         （外側の .game-ui だけ1列に潰す）。ログは内部スクロール。 */
-      .right-panel { position: static; grid-template-columns: 1fr 1fr; }
+      /* タブで選んだログだけを表示し、ログ内でスクロールする。 */
+      .right-panel { position: static; grid-template-columns: 1fr; }
+      #logTabs { display: flex; }
+      .right-panel .tab-hidden, .right-panel .log-section h3 { display: none; }
       .log { height: min(36vh, 300px); }
       .cards { grid-template-columns: repeat(4, minmax(0, 1fr)); }
       .player-role-card { padding: 10px; }
@@ -1232,14 +1243,23 @@
         <div id="cards" class="cards"></div>
       </div>
       <aside class="right-panel">
-        <div class="screen log-section">
+        <div id="logTabs">
+          <button type="button" id="dialogueLogTab" aria-controls="dialogueLogSection" aria-pressed="false"></button>
+          <button type="button" id="actionLogTab" aria-controls="actionLogSection" aria-pressed="false"></button>
+          <button type="button" id="selfLogTab" aria-controls="selfLogSection" aria-pressed="false"></button>
+        </div>
+        <section class="screen log-section" id="dialogueLogSection">
           <h3><button type="button" class="log-toggle" id="dialogueLogToggle" aria-expanded="false" aria-controls="dialogueLog">▸ セリフ</button></h3>
           <div id="dialogueLog" class="log" aria-live="polite"></div>
-        </div>
-        <div class="screen log-section">
+        </section>
+        <section class="screen log-section" id="actionLogSection">
           <h3><button type="button" class="log-toggle" id="actionLogToggle" aria-expanded="false" aria-controls="actionLog">▸ 行動ログ</button></h3>
           <div id="actionLog" class="log" aria-live="polite"></div>
-        </div>
+        </section>
+        <section class="screen log-section" id="selfLogSection">
+          <h3><button type="button" class="log-toggle" id="selfLogToggle" aria-expanded="false" aria-controls="selfLog">▸ 自分の結果</button></h3>
+          <div id="selfLog" class="log" aria-live="polite"></div>
+        </section>
       </aside>
     </div>
 
@@ -1301,7 +1321,7 @@
   // 試合ロジックの共有モジュール（game-logic.js）から、DOM を使わない純粋な
   // データと関数を受け取る。フェーズ0：オンライン対戦のため Node でも
   // ブラウザでも動く形に切り出している。
-  const { SOLO_TALK_LIMIT_PER_DAY, applyCannedTalk, buildSoloDiscussView, ROLES, PHASE_META, PLAYER_NAMES, PLAYER_ICONS, ICON_SLUGS, CHAR_TALK, charTalkPool, pickTalkLine, CLUMSY_SEER_RATE, rand, dealRoles, resolveVoteTally, checkWinCondition, getEffectiveRoleKey, getPublicRoleKey, migrateFactionWins, formatActionLog, resolveNightActions: resolveNightActionsLogic, clearPrivateSuspicionFor, decaySuspicion, cpuVotePick: cpuVotePickLogic, planNightActions: planNightActionsLogic, planDiscussionTalks: planDiscussionTalksLogic, buildHighlights: buildHighlightsLogic, buildResultHighlightsView: buildResultHighlightsViewLogic, applySoloStats: applySoloStatsLogic, applyPnpStats: applyPnpStatsLogic, buildStatsView: buildStatsViewLogic, buildResultSummary: buildResultSummaryLogic, buildResultRowsView: buildResultRowsViewLogic, getPhaseHint: getPhaseHintLogic, getFakeAlliesText: getFakeAlliesTextLogic, roleHtmlFor: roleHtmlForLogic, buildRoleCardView: buildRoleCardViewLogic, buildCardsView: buildCardsViewLogic, buildRoleInfoView: buildRoleInfoViewLogic, buildRoleGuideView: buildRoleGuideViewLogic, buildParadeView: buildParadeViewLogic, buildLobbyRosterView: buildLobbyRosterViewLogic, buildDiscussTimerView: buildDiscussTimerViewLogic, buildPnpCoverView: buildPnpCoverViewLogic, buildPnpRoleView: buildPnpRoleViewLogic, buildPnpNightResultView: buildPnpNightResultViewLogic, buildPnpNightActionView: buildPnpNightActionViewLogic, buildPnpTurnBannerText: buildPnpTurnBannerTextLogic, buildStageView: buildStageViewLogic, canUseMouse, nextPnpMouse, needsNightTarget, buildDrawView: buildDrawViewLogic, normalizeSettings: normalizeSettingsLogic, buildSettingsView: buildSettingsViewLogic, normalizeRoomSettings: normalizeRoomSettingsLogic, isOnlineAvailable: isOnlineAvailableLogic, buildOnlineLobbyView: buildOnlineLobbyViewLogic, buildOnlineGameView: buildOnlineGameViewLogic, buildOnlineDiscussView: buildOnlineDiscussViewLogic, normalizeLogFold: normalizeLogFoldLogic, buildLogFoldView: buildLogFoldViewLogic, withLogFolded: withLogFoldedLogic, buildAchievementsView: buildAchievementsViewLogic, buildAchievementsChipsView: buildAchievementsChipsViewLogic, buildCutinItem: buildCutinItemLogic, buildCutinFaceHtml: buildCutinFaceHtmlLogic, buildCutinView: buildCutinViewLogic, cutinSfxFor: cutinSfxForLogic, SPEECH_BUBBLE_MS, buildSpeechBubbleItem: buildSpeechBubbleItemLogic, buildSpeechBubbleView: buildSpeechBubbleViewLogic, pickNextSpeechBubble: pickNextSpeechBubbleLogic, buildShakeView: buildShakeViewLogic, buildConfettiView: buildConfettiViewLogic, CONFETTI_REMOVE_MS, buildStageBounceView: buildStageBounceViewLogic, buildStageEventMotionView: buildStageEventMotionViewLogic, buildGhostWalkerView: buildGhostWalkerViewLogic, buildStageFlashView: buildStageFlashViewLogic, OWN_ACTION_FAMILIES, buildOwnActionMotionView: buildOwnActionMotionViewLogic, buildNightCutinsView: buildNightCutinsViewLogic, buildOnlineNightCutinsView: buildOnlineNightCutinsViewLogic, buildRevealMouseView: buildRevealMouseViewLogic } = globalThis.FakeBloomLogic;
+  const { SOLO_TALK_LIMIT_PER_DAY, applyCannedTalk, buildSoloDiscussView, ROLES, PHASE_META, PLAYER_NAMES, PLAYER_ICONS, ICON_SLUGS, CHAR_TALK, charTalkPool, pickTalkLine, CLUMSY_SEER_RATE, rand, dealRoles, resolveVoteTally, checkWinCondition, getEffectiveRoleKey, getPublicRoleKey, migrateFactionWins, formatActionLog, resolveNightActions: resolveNightActionsLogic, clearPrivateSuspicionFor, decaySuspicion, cpuVotePick: cpuVotePickLogic, planNightActions: planNightActionsLogic, planDiscussionTalks: planDiscussionTalksLogic, buildHighlights: buildHighlightsLogic, buildResultHighlightsView: buildResultHighlightsViewLogic, applySoloStats: applySoloStatsLogic, applyPnpStats: applyPnpStatsLogic, buildStatsView: buildStatsViewLogic, buildResultSummary: buildResultSummaryLogic, buildResultRowsView: buildResultRowsViewLogic, getPhaseHint: getPhaseHintLogic, getFakeAlliesText: getFakeAlliesTextLogic, roleHtmlFor: roleHtmlForLogic, buildRoleCardView: buildRoleCardViewLogic, buildCardsView: buildCardsViewLogic, buildRoleInfoView: buildRoleInfoViewLogic, buildRoleGuideView: buildRoleGuideViewLogic, buildParadeView: buildParadeViewLogic, buildLobbyRosterView: buildLobbyRosterViewLogic, buildDiscussTimerView: buildDiscussTimerViewLogic, buildPnpCoverView: buildPnpCoverViewLogic, buildPnpRoleView: buildPnpRoleViewLogic, buildPnpNightResultView: buildPnpNightResultViewLogic, buildPnpNightActionView: buildPnpNightActionViewLogic, buildPnpTurnBannerText: buildPnpTurnBannerTextLogic, buildStageView: buildStageViewLogic, canUseMouse, nextPnpMouse, needsNightTarget, buildDrawView: buildDrawViewLogic, normalizeSettings: normalizeSettingsLogic, buildSettingsView: buildSettingsViewLogic, normalizeRoomSettings: normalizeRoomSettingsLogic, isOnlineAvailable: isOnlineAvailableLogic, buildOnlineLobbyView: buildOnlineLobbyViewLogic, buildOnlineGameView: buildOnlineGameViewLogic, buildOnlineDiscussView: buildOnlineDiscussViewLogic, ineligibleTargetIds, LOG_FOLD_DEFAULT, initialActiveLogTab, buildLogTabsView, normalizeLogFold: normalizeLogFoldLogic, buildLogFoldView: buildLogFoldViewLogic, withLogFolded: withLogFoldedLogic, buildAchievementsView: buildAchievementsViewLogic, buildAchievementsChipsView: buildAchievementsChipsViewLogic, buildCutinItem: buildCutinItemLogic, buildCutinFaceHtml: buildCutinFaceHtmlLogic, buildCutinView: buildCutinViewLogic, cutinSfxFor: cutinSfxForLogic, SPEECH_BUBBLE_MS, buildSpeechBubbleItem: buildSpeechBubbleItemLogic, buildSpeechBubbleView: buildSpeechBubbleViewLogic, pickNextSpeechBubble: pickNextSpeechBubbleLogic, buildShakeView: buildShakeViewLogic, buildConfettiView: buildConfettiViewLogic, CONFETTI_REMOVE_MS, buildStageBounceView: buildStageBounceViewLogic, buildStageEventMotionView: buildStageEventMotionViewLogic, buildGhostWalkerView: buildGhostWalkerViewLogic, buildStageFlashView: buildStageFlashViewLogic, OWN_ACTION_FAMILIES, buildOwnActionMotionView: buildOwnActionMotionViewLogic, buildNightCutinsView: buildNightCutinsViewLogic, buildOnlineNightCutinsView: buildOnlineNightCutinsViewLogic, buildRevealMouseView: buildRevealMouseViewLogic } = globalThis.FakeBloomLogic;
 
   const ICON_IMGS = {}; // filled by loadIcons() from icons/<slug>.b64
 
@@ -1409,6 +1429,7 @@
     draw();
     el("dialogueLog").innerHTML = "";
     el("actionLog").innerHTML = "";
+    el("selfLog").innerHTML = "";
     el("resultPanel").classList.add("hidden");
     // 新しい試合では結果画面のボタンを隠す（START・リトライ共通）。
     el("retryBtn").classList.add("hidden");
@@ -1804,6 +1825,15 @@
     ).join("");
   }
 
+  function renderConfirmButtons(view, mouseUsed = false) {
+    for (const id of ["actionBtn", "voteBtn", "mouseBtn"]) {
+      const button = el(id);
+      button.textContent = view[id].text;
+      button.disabled = view[id].disabled;
+      button.classList.toggle("hidden", view[id].hidden || (id === "mouseBtn" && mouseUsed));
+    }
+  }
+
   function draw() {
     renderSoloDiscussPanel();
     el("gameScreen").classList.remove("online-game");
@@ -1822,8 +1852,7 @@
     const cards = el("cards"); cards.innerHTML = "";
     // カード1枚分の表示データは共有モジュールで作る（クラス・aria・
     // メタ・中身の HTML）。DOM の生成とイベントの紐付けだけここで行う。
-    for (const view of buildCardsViewLogic(state.players, { selectedId: state.selectedId, iconImgs: ICON_IMGS, playerId: state.mode === "pnp" ? null : state.playerId })) {
-      const p = state.players[view.id];
+    for (const view of buildCardsViewLogic(state.players, { ineligibleIds: ineligibleTargetIds(state), selectedId: state.selectedId, iconImgs: ICON_IMGS, playerId: state.mode === "pnp" ? null : state.playerId })) {
       const div = document.createElement("div");
       div.style.animationDelay = view.animationDelay;
       div.className = view.className;
@@ -1834,23 +1863,18 @@
       // :focus-visible の枠線は CSS 済み（button/.card/summary）。
       div.setAttribute("role", "button");
       div.setAttribute("aria-label", view.ariaLabel);
-      if (p.alive) {
-        div.tabIndex = 0;
+      div.tabIndex = view.tabIndex;
+      div.setAttribute("aria-disabled", String(view.ariaDisabled));
+      if (view.tabIndex === 0) {
         div.addEventListener("keydown", (e) => {
-          if (e.key === "Enter" || e.key === " ") { e.preventDefault(); selectTarget(p.id); }
+          if (e.key === "Enter" || e.key === " ") { e.preventDefault(); selectTarget(view.id); }
         });
-      } else {
-        div.tabIndex = -1;
-        div.setAttribute("aria-disabled", "true");
       }
       div.innerHTML = view.innerHtml;
       cards.appendChild(div);
     }
 
-    el("actionBtn").textContent = view.actionBtn.text;
-    el("actionBtn").classList.toggle("hidden", view.actionBtn.hidden);
-    el("voteBtn").textContent = view.voteBtn.text;
-    el("voteBtn").classList.toggle("hidden", view.voteBtn.hidden);
+    renderConfirmButtons(view);
     el("nextBtn").classList.toggle("hidden", view.nextBtn.hidden);
     const stage = el("stage");
     if (stage) {
@@ -1858,7 +1882,6 @@
       stage.innerHTML = buildStageViewLogic(state.players, { playerId: state.mode === "pnp" ? null : state.playerId }).map(w => w.html).join("");
       hydrateWalkImages(stage);
     }
-    el("mouseBtn").classList.toggle("hidden", view.mouseBtn.hidden);
     // パス＆プレイの夜・投票・マウスの入力中だけ、誰の番かを示す帯を出す。
     const pnpBanner = el("pnpTurnBanner");
     if (pnpBanner) pnpBanner.classList.toggle("hidden", view.pnpBanner.hidden);
@@ -2005,7 +2028,7 @@
     for (const entry of logs) {
       if (entry.scope === "public") actionLog(entry.message);
       else if (state.mode === "pnp") (state.pnpNightResults[entry.actorId] ||= []).push(entry.message);
-      else actionLog(entry.message);
+      else appendLog("selfLog", entry.message);
     }
   }
 
@@ -3232,7 +3255,7 @@
   // ソロ／パス＆プレイの state には触らない（draw() は呼ばない）。
   function renderOnlineGame() {
     el("soloDiscussPanel").classList.add("hidden");
-    const view = buildOnlineGameViewLogic(online.view, { selectedId: online.selectedId, iconImgs: ICON_IMGS });
+    const view = buildOnlineGameViewLogic(online.view, { selectedId: online.selectedId, nightSentId: online.nightSentId, voteSentId: online.voteSentId, iconImgs: ICON_IMGS });
     if (!view) return;
     el("gameScreen").classList.add("online-game");
     applyLogFold();
@@ -3255,7 +3278,6 @@
 
     const cards = el("cards"); cards.innerHTML = "";
     for (const card of view.cards) {
-      const p = view.players.find(x => x.id === card.id);
       const div = document.createElement("div");
       div.style.animationDelay = card.animationDelay;
       div.className = card.className;
@@ -3264,14 +3286,12 @@
       div.onclick = () => selectOnlineTarget(card.id);
       div.setAttribute("role", "button");
       div.setAttribute("aria-label", card.ariaLabel);
-      if (p && p.alive) {
-        div.tabIndex = 0;
+      div.tabIndex = card.tabIndex;
+      div.setAttribute("aria-disabled", String(card.ariaDisabled));
+      if (card.tabIndex === 0) {
         div.addEventListener("keydown", (e) => {
           if (e.key === "Enter" || e.key === " ") { e.preventDefault(); selectOnlineTarget(card.id); }
         });
-      } else {
-        div.tabIndex = -1;
-        div.setAttribute("aria-disabled", "true");
       }
       div.innerHTML = card.innerHtml;
       cards.appendChild(div);
@@ -3285,19 +3305,8 @@
     // ボタンはフェーズで切り替える。夜は夜行動ボタン、投票は投票ボタン、
     // 議論は下の議論パネルとマウスボタン（表示役職がマウスの人間だけ、
     // 1試合1回）。次へはオンラインでは出さない。
-    const nightActive = view.phase === "night" && view.meAlive && view.hasNightAction;
-    el("actionBtn").textContent = online.nightSentId != null ? "夜行動を変更する" : "夜行動を実行";
-    el("actionBtn").classList.toggle("hidden", !nightActive);
-    const voteActive = view.phase === "vote" && view.meAlive;
-    el("voteBtn").textContent = online.voteSentId != null ? "投票を変更する" : "投票する";
-    el("voteBtn").classList.toggle("hidden", !voteActive);
+    renderConfirmButtons(view, online.mouseUsed);
     el("nextBtn").classList.add("hidden");
-    // マウスボタンは議論中・生存中・表示役職がマウス・未使用のときだけ。
-    // 使用済みはサーバーが view に載せる mouseUsed が権威で、送った
-    // 直後は受け取った公開イベントで覚える mouseUsed も見る。
-    const mouseActive = view.phase === "discussion" && view.meAlive
-      && online.view.me.roleKey === "mouse" && !view.meMouseUsed && !online.mouseUsed;
-    el("mouseBtn").classList.toggle("hidden", !mouseActive);
     const pnpBanner = el("pnpTurnBanner");
     if (pnpBanner) pnpBanner.classList.add("hidden");
     renderOnlineDiscussPanel(view);
@@ -3351,6 +3360,7 @@
     el("titleBtn").classList.add("hidden");
     el("dialogueLog").innerHTML = "";
     el("actionLog").innerHTML = "";
+    el("selfLog").innerHTML = "";
     renderOnlineGame();
     actionLog("オンライン対戦が始まったよ！夜行動からスタートだよ。");
     focusEl("phaseText");
@@ -3570,12 +3580,12 @@
     later(() => { if (span.remove) span.remove(); }, view.removeMs);
   }
   // 夜の解決をログへ反映する。公開ログはそのまま、個人ログは
-  // 「あなた：」付きで行動ログへ。夜の報告と爆弾の報告も文面化する。
+  // 「自分の結果」へ。夜の報告と爆弾の報告も文面化する。
   // カットインは公開イベントから再生する（第3歩）。sentTargetId は
   // 解決前に送り済みだった夜入力の対象（自分の夜行動カットイン用）。
   function applyOnlineNightResolved(night, sentTargetId) {
     for (const msg of night.publicLogs || []) actionLog(msg);
-    if (night.privateLog) actionLog(`あなた：${night.privateLog}`);
+    if (night.privateLog) appendLog("selfLog", night.privateLog);
     const report = night.report;
     if (report) {
       const victim = (online.view.players || []).find(p => p.id === report.victimId);
@@ -4010,12 +4020,10 @@
   // 合図（isServerServed）があればトンネル経由の公開でも出す。
   if (isOnlineAvailableLogic(onlineHostname(), isServerServed())) el("onlineBtn").classList.remove("hidden");
 
-  // ---- log folding (セリフ／行動ログの折りたたみ) ----
-  // 折りたたみ状態は独立キー fakeBloomLogFold に保存し、既存の保存形式
-  // には触らない。保存がなければ両方とも折りたたんだ状態で始める
-  // （endo の選択）。ログへの追記では自動で開き直さない。
+  // ---- log folding (セリフ／行動ログ／自分の結果の折りたたみ) ----
+  // 保存がなければ全てたたんで始める。ログへの追記では開き直さない。
   const LOG_FOLD_KEY = "fakeBloomLogFold";
-  const LOG_FOLD_DEFAULT = { dialogue: true, action: true };
+
   function loadLogFold() {
     try {
       const raw = typeof localStorage !== "undefined" ? localStorage.getItem(LOG_FOLD_KEY) : null;
@@ -4027,6 +4035,8 @@
     }
   }
   let logFold = loadLogFold();
+  let activeLogTab = initialActiveLogTab(logFold);
+  let inOnlineDiscussion = false;
   function saveLogFold() {
     try {
       if (typeof localStorage !== "undefined") localStorage.setItem(LOG_FOLD_KEY, JSON.stringify(logFold));
@@ -4036,7 +4046,21 @@
     // 表示データは共有モジュール（buildLogFoldViewLogic）が作り、
     // ここでは DOM への代入だけを行う。
     // オンライン議論中は発言を常時表示する。保存済みの設定は変更しない。
-    const displayFold = online.view?.phase === "discussion" ? { ...logFold, dialogue: false } : logFold;
+    const discussing = online.view?.phase === "discussion";
+    if (discussing && !inOnlineDiscussion) activeLogTab = "dialogue";
+    inOnlineDiscussion = discussing;
+    const displayFold = discussing ? { ...logFold, dialogue: false } : logFold;
+    for (const tab of buildLogTabsView(displayFold, activeLogTab)) {
+      const btn = el(tab.key + "LogTab");
+      btn.textContent = tab.label;
+      btn.onclick = () => {
+        activeLogTab = tab.active ? null : tab.key;
+        setLogFolded(tab.key, tab.active);
+      };
+      btn.classList.toggle("active", tab.active);
+      btn.setAttribute("aria-pressed", String(tab.active));
+      el(tab.key + "LogSection").classList.toggle("tab-hidden", tab.tabHidden);
+    }
     for (const item of buildLogFoldViewLogic(displayFold)) {
       el(item.logId).classList.toggle("hidden", item.hidden);
       const btn = el(item.toggleId);

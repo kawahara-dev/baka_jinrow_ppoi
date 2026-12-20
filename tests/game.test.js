@@ -963,16 +963,17 @@ test("アクセシビリティ: プレイヤーカードはキーボードで選
   const { FB, elements } = loadGame({ seedSettings: BASE_SETTINGS });
   FB.setupGame();
   const s = FB.state;
+  humanOf(FB).roleKey = "apprenticeSeer";
+  FB.draw();
   const cards = elements.get("cards").children;
   assert.equal(cards.length, 8);
   const me = s.players[s.playerId];
-  // 生存カードは role=button・tabIndex=0・名前と状態を含む aria-label を持つ
+  // 占い師本人は対象外なのでタブ移動から外れる。
   for (const card of cards) {
     assert.equal(card.getAttribute("role"), "button");
-    assert.equal(card.tabIndex, 0);
+    assert.equal(card.tabIndex, card === cards[me.id] ? -1 : 0);
     assert.match(card.getAttribute("aria-label"), /生存中/);
   }
-  me.roleKey = "apprenticeSeer"; // 夜に対象を選べる役職に固定する。
   // Enter / Space で対象選択（夜フェーズ）。自分以外を選ぶ。
   const target = s.players.find((p) => p.id !== me.id);
   const card = cards[target.id];
@@ -1214,6 +1215,7 @@ test("パス＆プレイ フェーズ2: 夜行動の順番入力で人間の対�
     assert.ok(mine.some((m) => m.includes("判定: インポスター")), `本人の結果: ${mine.join(" / ")}`);
     const lines = elements.get("actionLog").children.map((c) => c.textContent);
     assert.ok(!lines.some((l) => l.includes("判定:")), `調査結果が漏れた: ${lines.join(" / ")}`);
+    assert.equal(elements.get("selfLog").children.length, 0);
     // 人間の調査は CPU の疑念を上げない（ソロと同じ）
     assert.equal(cpus[0].suspicion, 0);
     return;
@@ -1403,6 +1405,7 @@ test("パス＆プレイ フェーズ3: インポスター非代表者は襲撃�
   assert.equal(victim.deathCause, "襲撃");
   assert.equal(s.nightActions[humans[1].id], spyTarget.id);
   assert.equal(s.fakeIntel[spyTarget.id], spyTarget.roleKey);
+  assert.equal(elements.get("selfLog").children.length, 0);
   // 盗み見の結果は本人の夜結果に貯まり、公開ログに出ない
   const mine = s.pnpNightResults[humans[1].id] || [];
   assert.ok(mine.some((m) => m.includes("正体は")), `本人の盗み見結果: ${mine.join(" / ")}`);
@@ -1444,7 +1447,7 @@ test("パス＆プレイ フェーズ3: 投票の順番入力で人間の票が�
     elements.get("pnpRevealBtn").onclick();
     assert.equal(s.pnpStep, "voteAction");
     assert.equal(FB.pnpVoteCurrentPlayer().id, player.id);
-    assert.equal(elements.get("voteBtn").textContent, "この相手に投票する");
+    assert.equal(elements.get("voteBtn").textContent, "🗳️ 投票先を選んでね");
     assert.equal(elements.get("pnpTurnBanner").classList.contains("hidden"), false);
     assert.match(elements.get("pnpTurnBanner").textContent, /投票/);
     // 自分への投票は選べない
@@ -1542,7 +1545,7 @@ test("朝の受け渡しは本人の結果だけを表示し、全員確認後�
   assert.ok(dialogue.length > before);
   assert.equal(FB.discussSecondsLeft, 60);
   assert.ok(elements.get("pnpScreen").classList.contains("hidden"));
-  for (const line of [...dialogue, ...elements.get("actionLog").children]) {
+  for (const line of [...dialogue, ...elements.get("actionLog").children, ...elements.get("selfLog").children]) {
     assert.doesNotMatch(line.textContent, /秘密[AB]/);
   }
 });
@@ -2412,13 +2415,12 @@ test("役職アイコン: ROLES 全役職に仕様通りのアイコンがあり
   }
 });
 
-test("スマホ1画面レイアウト: ≤980px で右パネルは2列のまま、≤640px でカード4列・ログが詰まる", () => {
+test("スマホ1画面レイアウト: ≤980px で右パネルはタブ式1列、≤640px でカード4列・ログが詰まる", () => {
   const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
   const style = html.match(/<style>([\s\S]*?)<\/style>/)[1];
-  // ≤980px: 外側の .game-ui だけ1列に潰し、右パネルは2列のまま
-  // （セリフ／行動ログの縦積みをやめる）。
-  assert.match(style, /@media \(max-width: 980px\) \{[\s\S]*?\.right-panel \{ position: static; grid-template-columns: 1fr 1fr; \}/);
-  assert.doesNotMatch(style, /@media \(max-width: 980px\) \{[\s\S]*?\.right-panel \{[^}]*grid-template-columns: 1fr;/);
+  assert.match(style, /@media \(max-width: 980px\) \{[\s\S]*?\.right-panel \{ position: static; grid-template-columns: 1fr; \}/);
+  assert.match(style, /@media \(max-width: 980px\) \{[\s\S]*?#logTabs \{ display: flex; \}\s*\.right-panel \.tab-hidden, \.right-panel \.log-section h3 \{ display: none; \}/);
+  assert.match(html, /<div id="logTabs">/);
   // ≤640px: カード4列・縦型、役職カード2列グリッド、ログ高さ 24vh/220px。
   assert.match(style, /@media \(max-width: 640px\) \{[\s\S]*?\.cards \{ grid-template-columns: repeat\(4, minmax\(0, 1fr\)\); gap: 8px; \}/);
   assert.match(style, /@media \(max-width: 640px\) \{[\s\S]*?\.card \{[^}]*display: block; text-align: center;/);
@@ -2520,9 +2522,12 @@ test("ログの折りたたみ: 見出しがトグルボタンになり、aria-c
   assert.match(style, /\.log-toggle:focus-visible \{[^}]*outline:/);
 });
 
-test("ログの折りたたみ: 既定は両方たたみ、トグルで個別に開閉でき、状態が保存される", () => {
+test("ログの折りたたみ: 既定は全てたたみ、トグルで個別に開閉でき、状態が保存される", () => {
   const { FB, elements, localStorage } = loadGame({ seedSettings: BASE_SETTINGS });
-  // 既定（保存なし）は両方とも折りたたみ。
+  // 既定（保存なし）は全て折りたたみ。
+  assert.ok(elements.get("selfLog").classList.contains("hidden"));
+  assert.equal(elements.get("selfLogToggle").getAttribute("aria-expanded"), "false");
+  assert.equal(elements.get("selfLogToggle").textContent, "▸ 自分の結果");
   assert.ok(elements.get("dialogueLog").classList.contains("hidden"), "セリフは既定でたたむ");
   assert.ok(elements.get("actionLog").classList.contains("hidden"), "行動ログは既定でたたむ");
   assert.equal(elements.get("dialogueLogToggle").getAttribute("aria-expanded"), "false");
@@ -2536,11 +2541,11 @@ test("ログの折りたたみ: 既定は両方たたみ、トグルで個別に
   assert.equal(elements.get("dialogueLogToggle").getAttribute("aria-expanded"), "true");
   assert.equal(elements.get("dialogueLogToggle").textContent, "▾ セリフ");
   // 状態が保存される。
-  assert.equal(localStorage.getItem(FB.LOG_FOLD_KEY), JSON.stringify({ dialogue: false, action: true }));
+  assert.equal(localStorage.getItem(FB.LOG_FOLD_KEY), JSON.stringify({ dialogue: false, action: true, self: true }));
   // もう一度押すとたたみ直す。
   elements.get("dialogueLogToggle").onclick();
   assert.ok(elements.get("dialogueLog").classList.contains("hidden"));
-  assert.equal(localStorage.getItem(FB.LOG_FOLD_KEY), JSON.stringify({ dialogue: true, action: true }));
+  assert.equal(localStorage.getItem(FB.LOG_FOLD_KEY), JSON.stringify({ dialogue: true, action: true, self: true }));
   // setLogFolded でも同じ状態になる。
   FB.setLogFolded("action", false);
   assert.ok(!elements.get("actionLog").classList.contains("hidden"), "行動ログが開く");
@@ -3041,10 +3046,10 @@ test("オンライン試合画面：夜にカードを選んで夜行動ボタ�
   elements.get("actionBtn").onclick();
   assert.equal(sent.length, 1);
   assert.deepEqual(JSON.parse(sent[0]), { type: "nightAction", targetId: 2 });
-  // 受け付けの返信でボタン文言が「変更する」になる（送り直し可）。
+  // 受け付けの返信でボタン文言が「（変更）」付きになる（送り直し可）。
   FB.handleOnlineMessage({ type: "nightActionAccepted", targetId: 2 });
   assert.equal(FB.online.nightSentId, 2);
-  assert.equal(elements.get("actionBtn").textContent, "夜行動を変更する");
+  assert.equal(elements.get("actionBtn").textContent, "🔮 ユイを占う（変更）");
   // 自分（占い）は選べない。
   elements.get("cards").children[0].onclick();
   assert.equal(FB.online.selectedId, 2, "自分は選べないので選択は変わらない");
@@ -3096,7 +3101,8 @@ test("オンライン試合画面：nightResolved で朝の報告とログが出
   const lines = elements.get("actionLog").children.map((c) => c.textContent);
   assert.ok(lines.some(t => t.includes("オンライン対戦が始まったよ")));
   assert.ok(lines.some(t => t.includes("インポスター陣営 → カノン → 脱落")));
-  assert.ok(lines.some(t => t.includes("あなた：ミオはイノセントだった")));
+  assert.ok(!lines.some(t => t.includes("ミオはイノセントだった")));
+  assert.ok(elements.get("selfLog").children.some(c => c.textContent === "ミオはイノセントだった"));
   assert.ok(lines.some(t => t.includes("カノン が夜に倒れた")));
 });
 
@@ -3222,7 +3228,7 @@ test("オンライン投票：投票を送ると変更表示になり、voteReso
   assert.deepEqual(JSON.parse(sent[0]), { type: "vote", targetId: 3 });
   FB.handleOnlineMessage({ type: "voteAccepted", targetId: 3 });
   assert.equal(FB.online.voteSentId, 3);
-  assert.equal(elements.get("voteBtn").textContent, "投票を変更する");
+  assert.equal(elements.get("voteBtn").textContent, "🗳️ カノンに投票する（変更）");
   // 自分は選べない。
   elements.get("cards").children[0].onclick();
   assert.equal(FB.online.selectedId, 3, "自分は選べないので選択は変わらない");
@@ -3605,7 +3611,8 @@ test("オンライン再接続：試合中に切断するとステータス表�
   assert.equal(FB.online.reconnecting, false);
   assert.ok(elements.get("onlineStatus").classList.contains("hidden"));
   assert.equal(FB.online.nightSentId, 2);
-  assert.equal(elements.get("actionBtn").textContent, "夜行動を変更する");
+  assert.equal(elements.get("actionBtn").textContent, "🔮 占う相手を選んでね");
+  assert.equal(elements.get("actionBtn").disabled, true);
   const lines2 = elements.get("actionLog").children.map((c) => c.textContent);
   assert.ok(lines2.some(t => t.includes("サーバーに再接続したよ")));
   // もう一度切れて、朝の view で復帰：夜入力はもう要らないので消える。
@@ -3909,4 +3916,61 @@ test("PnP 議論ではソロ発言パネルを表示しない", () => {
   FB.state.phase = "morning";
   enterDiscussion(FB, elements);
   assert.ok(elements.get("soloDiscussPanel").classList.contains("hidden"));
+});
+
+test("ソロ夜は対象選択で占いボタンが有効になり、結果は自分だけに残る", () => {
+  const { FB, elements } = loadGame({ seedSettings: BASE_SETTINGS });
+  FB.setupGame();
+  const [target] = resetToVillagers(FB);
+  const me = humanOf(FB);
+  me.roleKey = "apprenticeSeer";
+  target.roleKey = "fakeGirl";
+  FB.draw();
+  const btn = elements.get("actionBtn");
+  assert.equal(btn.disabled, true);
+  assert.equal(btn.textContent, "🔮 占う相手を選んでね");
+  elements.get("cards").children[target.id].onclick();
+  assert.equal(btn.disabled, false);
+  assert.equal(btn.textContent, "🔮 " + target.name + "を占う");
+  craftNight(FB, { [me.id]: target.id });
+  FB.resolveNightActions(me, target, FB.state.players);
+  const result = c => c.textContent.includes(target.name) && c.textContent.includes("インポスター");
+  assert.ok(elements.get("selfLog").children.some(result));
+  assert.ok(!elements.get("actionLog").children.some(result));
+  FB.setupGame();
+  assert.equal(elements.get("selfLog").children.length, 0);
+});
+
+test("ログタブは1つだけ表示し、同じタブを再度押すと全て閉じる", () => {
+  const { elements, localStorage } = loadGame({ seedSettings: BASE_SETTINGS });
+  function check(active) {
+    for (const key of ["dialogue", "action", "self"]) {
+      const tab = elements.get(key + "LogTab");
+      assert.equal(tab.classList.contains("active"), active === key);
+      assert.equal(tab.getAttribute("aria-pressed"), String(active === key));
+      assert.equal(elements.get(key + "LogSection").classList.contains("tab-hidden"), key !== active);
+      if (active === key) assert.equal(elements.get(key + "Log").classList.contains("hidden"), false);
+    }
+  }
+  check(null);
+  elements.get("dialogueLogTab").onclick();
+  check("dialogue");
+  elements.get("selfLogTab").onclick();
+  check("self");
+  assert.equal(JSON.parse(localStorage.getItem("fakeBloomLogFold")).self, false);
+  elements.get("selfLogTab").onclick();
+  check(null);
+  assert.equal(JSON.parse(localStorage.getItem("fakeBloomLogFold")).self, true);
+});
+
+test("オンライン議論への移行時にだけ議論タブを開く", () => {
+  const { FB, elements } = loadGame({ seedSettings: BASE_SETTINGS });
+  beginOnlineGame(FB);
+  const view = { ...onlineGameViewMessage(), phase: "discussion" };
+  FB.handleOnlineMessage({ type: "discussionStarted", view, talks: [] });
+  assert.equal(elements.get("dialogueLogTab").getAttribute("aria-pressed"), "true");
+  elements.get("actionLogTab").onclick();
+  elements.get("cards").children[1].onclick();
+  assert.equal(elements.get("actionLogTab").getAttribute("aria-pressed"), "true");
+  assert.ok(elements.get("dialogueLogSection").classList.contains("tab-hidden"));
 });

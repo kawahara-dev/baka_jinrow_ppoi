@@ -750,7 +750,7 @@
     state.doctorReport = null;
     // パス＆プレイ：個人の夜結果は公開ログに出さず、その人の
     // pnpNightResults にだけ貯める（朝の議論前に本人だけに表示する）。
-    // ソロでは従来通り `me` の結果だけを公開ログに出す。
+    // ソロでは本人の結果だけを「自分の結果」に出す。
     const logFor = (actor, msg) => {
       if (actor.id === meId) logs.push({ scope: "private", actorId: actor.id, message: msg });
       else if (state.mode === "pnp" && state.humanPlayerIds.includes(actor.id)) {
@@ -1701,6 +1701,7 @@
     const playerId = opts && typeof opts.playerId === "number" ? opts.playerId : null;
     return players.map((p, cardIndex) => {
       // 脱落者のカードも結果画面までバカの実役職は出さない。
+      const ineligible = !!p.alive && !!opts?.ineligibleIds?.includes(p.id);
       const revealedRole = p.alive ? "？" : ROLES[getPublicRoleKey(p)].name;
       // 脱落カードのメタは表示役職のアイコン1つ（getPublicRoleKey 経由
       // なのでバカの実役職は漏れない）。生存カードは「？」のみ。
@@ -1724,11 +1725,12 @@
         id: p.id,
         isMe,
         animationDelay: `${cardIndex * 45}ms`,
-        className: `card ${p.alive ? "" : "dead"} ${selectedId === p.id ? "selected" : ""} ${p.voted ? "voted" : ""}${isMe ? " me" : ""}`,
+        className: `card ${p.alive ? "" : "dead"} ${selectedId === p.id ? "selected" : ""} ${p.voted ? "voted" : ""}${isMe ? " me" : ""}${ineligible ? " ineligible" : ""}`,
         revealedRole,
-        ariaLabel: `${p.name}${isMe ? "（あなた）" : ""}、${revealedRole}、${p.alive ? "生存中" : "脱落済み"}`,
-        tabIndex: p.alive ? 0 : -1,
-        ariaDisabled: !p.alive,
+        ariaLabel: `${p.name}${isMe ? "（あなた）" : ""}、${revealedRole}、${p.alive ? "生存中" : "脱落済み"}${ineligible ? "、対象外" : ""}`,
+        ineligible,
+        tabIndex: p.alive && !ineligible ? 0 : -1,
+        ariaDisabled: !p.alive || ineligible,
         metaHtml,
         avatarHtml,
         innerHtml,
@@ -1772,6 +1774,48 @@
     return !!player?.alive && !!ROLES[getEffectiveRoleKey(player)].nightAction;
   }
 
+  const TARGET_WORDS = {
+    investigate: ["占う相手", "を占う"],
+    protect: ["守る相手", "を守る"],
+    track: ["追跡する相手", "を追跡する"],
+    block: ["足止めする相手", "を足止めする"],
+    lookout: ["見張る家", "の家を見張る"],
+    trap: ["罠をしかける家", "の家に罠をしかける"],
+    revive: ["診察する相手", "を診察する"],
+    attack: ["襲撃する相手", "を襲撃する"],
+    plant: ["爆弾をしかける相手", "に爆弾をしかける"],
+    mimic: ["盗み見る相手", "を盗み見る"],
+    fakeGirl: ["妨害する相手", "を妨害する"],
+    vote: ["投票先", "に投票する"],
+    mouse: ["公開する相手", "の役職を公開"],
+  };
+
+  function buildConfirmButtonView({ roleKey, type, targetName, sent, hidden = false, plainText }) {
+    const role = ROLES[roleKey];
+    const action = type || role?.nightAction?.type;
+    if (plainText || !TARGET_WORDS[action]) {
+      return { text: plainText || "朝を迎える", hidden, disabled: false };
+    }
+    const [prompt, verb] = TARGET_WORDS[action];
+    const icon = action === "vote" ? "🗳️" : action === "mouse" ? "🐭" : role.icon;
+    const label = targetName ? targetName + verb + (sent ? "（変更）" : "") : prompt + "を選んでね";
+    return { text: icon + " " + label, hidden, disabled: !targetName };
+  }
+
+  function ineligibleTargetIds(state) {
+    const me = state?.players?.[state.playerId];
+    if (!me?.alive) return [];
+    const pnp = state.mode === "pnp";
+    if (state.phase === "discussion") return pnp ? [] : [me.id];
+    if (state.phase === "vote") return !pnp || state.pnpVoteInputPending != null ? [me.id] : [];
+    if (state.phase !== "night" || (pnp && state.pnpNightInputPending == null)) return [];
+    if (pnp && state.pnpStep === "nightFakeAbility") {
+      return state.players.filter(p => p.alive && ROLES[p.roleKey].faction === "インポスター").map(p => p.id);
+    }
+    const action = ROLES[getEffectiveRoleKey(me)]?.nightAction;
+    return action && !action.allowSelf ? [me.id] : [];
+  }
+
   // draw() が画面に反映する表示データ（カードとステージ歩行者を除く）。
   // 日数・フェーズ表示、役職カードの表示有無、3つのボタン、マウス公開
   // ボタン、パス＆プレイの手番バナーの文言と表示有無。DOM への代入は
@@ -1781,15 +1825,17 @@
     if (!state) {
       return {
         dayText: "", phaseText: "", roleCardHidden: false,
-        actionBtn: { text: "実行", hidden: true },
-        voteBtn: { text: "投票する", hidden: true },
-        nextBtn: hidden, mouseBtn: hidden, pnpBanner: hidden,
+        actionBtn: { text: "実行", hidden: true, disabled: false },
+        voteBtn: { text: "投票する", hidden: true, disabled: false },
+        nextBtn: hidden, mouseBtn: { text: "🐭 役職を公開", hidden: true, disabled: false }, pnpBanner: hidden,
       };
     }
     const phase = state.phase;
     const meta = PHASE_META[phase] || {};
     const me = state.players ? state.players[state.playerId] : undefined;
     const pnp = state.mode === "pnp";
+    const roleKey = me && getEffectiveRoleKey(me);
+    const targetName = state.players?.[state.selectedId]?.name;
     const mouseInput = pnp && state.pnpStep === "mouseAction";
     const mouseAvailable = phase === "discussion"
       && (pnp ? mouseInput || !!nextPnpMouse(state) : canUseMouse(me));
@@ -1799,19 +1845,20 @@
       dayText: String(state.day),
       phaseText: meta.label || "",
       roleCardHidden: state.mode === "pnp",
-      actionBtn: {
-        text: (state.mode === "pnp" && state.pnpNightInputPending != null)
-          ? "この対象で決める"
-          : !pnp && phase === "night" && !needsNightTarget(me) ? "朝を迎える" : (meta.button || "実行"),
-        hidden: phase !== "night",
-      },
-      voteBtn: {
-        text: (state.mode === "pnp" && state.pnpVoteInputPending != null)
-          ? "この相手に投票する" : !pnp && phase === "vote" && !me?.alive ? "集計する" : "投票する",
-        hidden: phase !== "vote",
-      },
+      actionBtn: buildConfirmButtonView({
+        roleKey, targetName, hidden: phase !== "night",
+        type: pnp && state.pnpStep === "nightFakeAbility" ? roleKey : undefined,
+        plainText: phase !== "night" ? meta.button || "実行" : !me?.alive ? "朝を迎える" : undefined,
+      }),
+      voteBtn: buildConfirmButtonView({
+        type: "vote", targetName, hidden: phase !== "vote",
+        plainText: phase !== "vote" ? "投票する" : !pnp && !me?.alive ? "集計する" : undefined,
+      }),
       nextBtn: { hidden: mouseInput || !["morning", "discussion"].includes(phase) },
-      mouseBtn: { hidden: !mouseAvailable },
+      mouseBtn: buildConfirmButtonView({
+        type: "mouse", targetName, hidden: !mouseAvailable,
+        plainText: !mouseAvailable || (pnp && !mouseInput) ? "🐭 役職を公開" : undefined,
+      }),
       pnpBanner: { hidden: !pnpInputPending },
     };
   }
@@ -1985,6 +2032,10 @@
       }
     }
     const mePlayer = players.find(p => p.id === me.id);
+    const targetName = players.find(p => p.id === selectedId)?.name;
+    const nightAction = ROLES[me.roleKey]?.nightAction;
+    const excludeSelf = mePlayer?.alive && (phase === "night" ? !!nightAction && !nightAction.allowSelf
+      : phase === "vote" || phase === "discussion");
     return {
       phase, day: view.day,
       dayText: String(view.day),
@@ -2001,7 +2052,19 @@
       hasNightAction: !!ROLES[me.roleKey]?.nightAction,
       canSelectSelf: !!ROLES[me.roleKey]?.nightAction?.allowSelf,
       roleCard,
-      cards: buildCardsView(players, { selectedId, iconImgs, playerId: me.id }),
+      actionBtn: buildConfirmButtonView({
+        roleKey: me.roleKey, targetName, sent: opts?.nightSentId != null,
+        hidden: phase !== "night" || !mePlayer?.alive || !nightAction,
+      }),
+      voteBtn: buildConfirmButtonView({
+        type: "vote", targetName, sent: opts?.voteSentId != null,
+        hidden: phase !== "vote" || !mePlayer?.alive,
+      }),
+      mouseBtn: buildConfirmButtonView({
+        type: "mouse", targetName,
+        hidden: phase !== "discussion" || !mePlayer?.alive || me.roleKey !== "mouse" || !!me.mouseUsed,
+      }),
+      cards: buildCardsView(players, { selectedId, iconImgs, playerId: me.id, ineligibleIds: excludeSelf ? [me.id] : [] }),
       stage: buildStageView(players, { playerId: me.id }),
       players,
     };
@@ -2053,15 +2116,35 @@
     };
   }
 
-  // セリフ／行動ログの折りたたみ。状態は独立キー fakeBloomLogFold に
-  // 保存され、保存がなければ両方とも折りたたんだ状態で始める。
+  // セリフ／行動ログ／自分の結果の折りたたみ。状態は独立キー fakeBloomLogFold に
+  // 保存され、保存がなければ全て折りたたんだ状態で始める。
   // 定義（キー・要素 id・見出し文言）と既定値はオンライン対戦の
   // 部屋画面でも使い回すため、ここに置く。
-  const LOG_FOLD_DEFAULT = { dialogue: true, action: true };
+  const LOG_FOLD_DEFAULT = { dialogue: true, action: true, self: true };
   const LOG_FOLD_DEFS = [
     { key: "dialogue", logId: "dialogueLog", toggleId: "dialogueLogToggle", label: "セリフ" },
     { key: "action", logId: "actionLog", toggleId: "actionLogToggle", label: "行動ログ" },
+    { key: "self", logId: "selfLog", toggleId: "selfLogToggle", label: "自分の結果" },
   ];
+  const LOG_TAB_DEFS = [
+    { key: "dialogue", label: "💬 議論" },
+    { key: "action", label: "📜 行動" },
+    { key: "self", label: "🔒 自分" },
+  ];
+
+  function initialActiveLogTab(logFold) {
+    const fold = normalizeLogFold(logFold);
+    return LOG_TAB_DEFS.find(tab => !fold[tab.key])?.key ?? null;
+  }
+
+  function buildLogTabsView(logFold, activeKey) {
+    const fold = normalizeLogFold(logFold);
+    return LOG_TAB_DEFS.map(tab => {
+      const active = tab.key === activeKey && !fold[tab.key];
+      return { ...tab, active, tabHidden: !active };
+    });
+  }
+
   // 保存された折りたたみ状態を検証して返す純粋関数。parsed が null・
   // 非オブジェクト・キー欠け・非真偽値のときはそのキーだけ既定値
   // （たたむ）に戻す（後方互換）。余分なキーは無視する。入力は変更しない。
@@ -2551,6 +2634,7 @@
     buildCardsView,
     buildStageView,
     canUseMouse, nextPnpMouse, needsNightTarget,
+    buildConfirmButtonView, ineligibleTargetIds,
     buildDrawView,
     DEFAULT_SETTINGS,
     normalizeSettings,
@@ -2561,6 +2645,7 @@
     buildOnlineLobbyView,
     buildOnlineGameView,
     buildOnlineDiscussView,
+    LOG_TAB_DEFS, initialActiveLogTab, buildLogTabsView,
     LOG_FOLD_DEFAULT,
     normalizeLogFold,
     buildLogFoldView,
