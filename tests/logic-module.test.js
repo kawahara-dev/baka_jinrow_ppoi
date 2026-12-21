@@ -4666,3 +4666,51 @@ test("ログタブは旧保存値を補い、開いた最初のパネルを選�
     [["dialogue", false, true], ["action", true, false], ["self", false, true]]);
   assert.ok(Logic.buildLogTabsView(old, null).every(t => t.tabHidden));
 });
+
+test("buildVoteDistribution：正の得票のみを票数降順・同数はID昇順で匿名表示する", () => {
+  const players = [{ id: 2, name: "ルナ", roleKey: "baka" }, { id: 1, name: "ミオ" }];
+  const votes = new Map([[3, 1], [2, 1], [0, 0], [1, 3]]);
+  assert.deepEqual(Logic.buildVoteDistribution(votes, players), [
+    { id: 1, name: "ミオ", votes: 3 }, { id: 2, name: "ルナ", votes: 1 }, { id: 3, name: "不明", votes: 1 },
+  ]);
+});
+
+test("formatVoteDistribution：得票を中黒で区切り、空なら表示しない", () => {
+  assert.equal(Logic.formatVoteDistribution([{ name: "ミオ", votes: 3 }, { name: "ルナ", votes: 1 }]), "🗳️ 票数：ミオ 3票・ルナ 1票");
+  for (const empty of [null, []]) assert.equal(Logic.formatVoteDistribution(empty), "");
+});
+
+test("resolveNightActions：追加妨害を先頭に記録し、バカの実役職と表示役職を残す", () => {
+  const state = makeNightState(["baka", "fakeGirl", "villager"], { 0: 2, 1: 2 }, {
+    loneFakeAbility: { actorId: 1, type: "block", targetId: 0 },
+  });
+  Logic.resolveNightActions(state, state.players);
+  const [{ day, actions }] = state.nightHistory;
+  assert.equal(day, 1);
+  assert.deepEqual(actions.map(a => a.actionType), ["block", "protect", "attack"]);
+  assert.equal(actions[0].extra, true);
+  assert.deepEqual(actions[1], {
+    actorId: 0, actorName: state.players[0].name, roleKey: "baka", displayRoleKey: "guardian",
+    actionType: "protect", targetId: 2, targetName: state.players[2].name, blocked: true, extra: false,
+  });
+});
+
+test("resolveNightActions：妨害された単独インポスターの襲撃は成立し、追加の盗み見だけ不成立", () => {
+  const state = makeNightState(["police", "mimic", "villager"], { 0: 1, 1: 2 }, {
+    loneFakeAbility: { actorId: 1, type: "spy", targetId: 0 },
+  });
+  Logic.resolveNightActions(state, state.players);
+  assert.deepEqual(state.nightHistory[0].actions.map(a => [a.actionType, a.blocked, a.extra]), [
+    ["block", false, false], ["attack", false, false], ["spy", true, true],
+  ]);
+});
+
+test("buildNightHistoryView：日ごとにバカの表示役職・妨害・追加能力を開示し、名前をエスケープする", () => {
+  for (const empty of [null, []]) assert.equal(Logic.buildNightHistoryView(empty), "");
+  const html = Logic.buildNightHistoryView([{ day: 1, actions: [
+    { actorName: "<ミオ>", roleKey: "baka", displayRoleKey: "guardian", targetName: "ルナ&", actionType: "protect", blocked: true },
+  ] }, { day: 2, actions: [
+    { actorName: "ユイ", roleKey: "mimic", targetName: "ルナ", actionType: "spy", extra: true },
+  ] }]);
+  assert.match(html, /🌙 夜行動の答え合わせ.*1日目の夜.*&lt;ミオ&gt;（バカ（表示：守り手））→ ルナ&amp;を守った（妨害されて不成立）.*2日目の夜.*盗み見た（追加能力）/);
+});

@@ -37,6 +37,7 @@ const {
   formatActionLog,
   planNightActions,
   resolveNightActions,
+  buildVoteDistribution,
   planDiscussionTalks,
   resolveVoteTally,
   checkWinCondition,
@@ -108,6 +109,7 @@ function createGame(code, roomPlayers, settings, random) {
     nightActionTypes: {},
     protectedTargets: new Set(),
     loneFakeAbility: null,
+    nightHistory: [],
     nightReport: null,
     bombReport: null,
     // 議論フェーズ：議論を終えた（投票へ進んでよい）人間の席。
@@ -545,12 +547,7 @@ function resolveVote(game, random) {
     if (targetId !== undefined) addVoteTo(targetId, p);
   }
   const { winnerId, max } = resolveVoteTally(votes);
-  const tally = [...votes.entries()]
-    .map(([id, count]) => {
-      const target = game.players.find((p) => p.id === id);
-      return { id, name: target ? target.name : "不明", votes: count };
-    })
-    .sort((a, b) => b.votes - a.votes);
+  const tally = buildVoteDistribution(votes, game.players);
   const logs = [];
   let exiledId = null;
   if (winnerId === null) {
@@ -629,6 +626,7 @@ function gameEndedMessage(game, playerId) {
       sub: `オンライン対戦（人間${game.humanPlayerIds.length}人）で遊びました。`,
       highlights: buildHighlights(game.players, game),
       rows: summary.rows,
+      nightHistory: game.nightHistory || [],
     },
   };
 }

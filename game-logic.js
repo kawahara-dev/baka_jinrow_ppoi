@@ -644,6 +644,44 @@
     }));
   }
 
+  // 匿名の得票分布：誰が何票入ったかだけを票数降順（同数は id 昇順）で
+  // 返す。投票者が誰かは含めない（全モード共通の公開情報）。
+  function buildVoteDistribution(votes, players) {
+    return [...votes]
+      .filter(([, count]) => count > 0)
+      .map(([id, count]) => ({ id, name: players.find(p => p.id === id)?.name ?? "不明", votes: count }))
+      .sort((a, b) => b.votes - a.votes || a.id - b.id);
+  }
+
+  function formatVoteDistribution(distribution) {
+    if (!distribution?.length) return "";
+    return `🗳️ 票数：${distribution.map(t => `${t.name} ${t.votes}票`).join("・")}`;
+  }
+
+  // 試合終了後の夜行動履歴（真相の答え合わせ）の HTML。history は
+  // resolveNightActions が state.nightHistory に貯めた日ごとの記録で、
+  // 結果画面でのみ表示する（オンラインは gameEnded でだけ公開）。
+  function buildNightHistoryView(history) {
+    if (!history?.length) return "";
+    const entities = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+    const escape = value => String(value).replace(/[&<>"']/g, ch => entities[ch]);
+    const labels = {
+      investigate: "占った", protect: "守った", track: "追跡した", lookout: "見張った",
+      block: "妨害した", spy: "盗み見た", attack: "襲撃した", plant: "爆弾を仕掛けた",
+      trap: "罠を仕掛けた", revive: "診察した",
+    };
+    const row = a => {
+      const display = a.roleKey === "baka" && a.displayRoleKey ? `（表示：${ROLES[a.displayRoleKey].name}）` : "";
+      const role = ROLES[a.roleKey].name + display;
+      const note = (a.extra ? "（追加能力）" : "") + (a.blocked ? "（妨害されて不成立）" : "");
+      return `<div>${escape(a.actorName)}（${role}）→ ${escape(a.targetName)}を${labels[a.actionType] || "行動した"}${note}</div>`;
+    };
+    const days = history.map(({ day, actions }) =>
+      `<div class="night-history-day"><strong>${escape(day)}日目の夜</strong>${actions.map(row).join("")}</div>`
+    );
+    return `<section class="night-history"><strong>🌙 夜行動の答え合わせ</strong>${days.join("")}</section>`;
+  }
+
   // Pure vote counting (the counting part of tallyVotes): from a Map of
   // player id -> vote count, find the single top scorer. Returns
   // { winnerId, max }; winnerId is null on a tie (an empty map counts as
@@ -772,9 +810,22 @@
     const blockedIds = new Set();
     // 襲撃は妨害されても実行される。追跡と見張りの訪問判定も同じ扱い。
     const isBlocked = actor => blockedIds.has(actor.id) && actionTypeOf(actor) !== "attack";
-    // A lone fake girl's extra block applies at block priority, before
-    // any other step resolves.
-    if (state.loneFakeAbility?.type === "block") blockedIds.add(state.loneFakeAbility.targetId);
+    // 妨害の成否は各行動の解決時点で記録し、試合終了後にだけ開示する。
+    if (!Array.isArray(state.nightHistory)) state.nightHistory = [];
+    const actions = [];
+    state.nightHistory.push({ day: state.day, actions });
+    const record = (actor, target, actionType, blocked, extra = false) => {
+      actions.push({
+        actorId: actor.id, actorName: actor.name, roleKey: actor.roleKey,
+        displayRoleKey: actor.roleKey === "baka" ? actor.fakeDisplayRoleKey ?? null : null,
+        actionType, targetId: target.id, targetName: target.name, blocked, extra,
+      });
+    };
+    const ability = state.loneFakeAbility;
+    if (ability?.type === "block") {
+      blockedIds.add(ability.targetId);
+      record(state.players[ability.actorId], state.players[ability.targetId], ability.type, false, true);
+    }
     let attackTargetId = null;
     let attackActorId = null;
     for (const step of actionOrder) {
@@ -782,7 +833,9 @@
       const target = step.target;
       const effectiveRoleKey = getEffectiveRoleKey(actor);
       const actionType = actionTypeOf(actor);
-      if (isBlocked(actor)) {
+      const blocked = isBlocked(actor);
+      record(actor, target, actionType, blocked);
+      if (blocked) {
         logFor(actor, "誰かに妨害されて、今夜は行動できなかった！");
         if (actor.id === meId) state.humanBlocked = true;
         continue;
@@ -896,12 +949,13 @@
       state.nightReport = { type: "none", victimId: null };
     }
 
-    // A lone mimic's extra spy applies here (the intel feeds tomorrow's
-    // targeting), unless the mimic was blocked tonight.
-    if (state.loneFakeAbility?.type === "spy" && !blockedIds.has(state.loneFakeAbility.actorId)) {
-      const spyActor = state.players[state.loneFakeAbility.actorId];
-      const spyTarget = state.players[state.loneFakeAbility.targetId];
-      if (spyActor && spyTarget) {
+    // 追加の盗み見は、同じ実行者の襲撃と違って妨害を受ける。
+    if (ability?.type === "spy") {
+      const spyActor = state.players[ability.actorId];
+      const spyTarget = state.players[ability.targetId];
+      const blocked = blockedIds.has(ability.actorId);
+      if (spyActor && spyTarget) record(spyActor, spyTarget, ability.type, blocked, true);
+      if (spyActor && spyTarget && !blocked) {
         state.fakeIntel[spyTarget.id] = getPublicRoleKey(spyTarget);
         logFor(spyActor, `盗み見 → ${spyTarget.name} の正体は「${ROLES[getPublicRoleKey(spyTarget)].name}」だった。`);
       }
@@ -2590,6 +2644,9 @@
     rand,
     dealRoles,
     resolveVoteTally,
+    buildVoteDistribution,
+    formatVoteDistribution,
+    buildNightHistoryView,
     checkWinCondition,
     getEffectiveRoleKey,
     getPublicRoleKey,

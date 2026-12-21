@@ -277,6 +277,8 @@ test("nightInputsComplete と resolveNight：全員分が揃うと夜が解決�
   // 席ごとの nightResolved：個人ログはその席の分だけ、秘匿漏れなし。
   for (const id of [0, 1]) {
     const msg = nightResolvedMessage(game, result, id);
+    assert.equal(game.nightHistory.length, 1);
+    assert.doesNotMatch(JSON.stringify(msg), /nightHistory/);
     assert.equal(msg.type, "nightResolved");
     assert.equal(msg.view.phase, "morning");
     assert.equal(msg.night.privateLog, result.privateLogs[id] || null);
@@ -971,4 +973,17 @@ test("resolveVote：最後のインポスター追放でイノセント勝利・
   assert.equal(gameEndedMessage(gameInVote(), 0), null);
   assert.equal(gameEndedMessage(game, 99), null);
   assert.equal(VOTE_TIMEOUT_MS, 60000);
+});
+
+test("夜履歴は試合終了後の gameEnded の結果だけに含める", () => {
+  const game = gameInVote();
+  assert.deepEqual(game.nightHistory, []);
+  game.nightHistory.push({ day: 1, actions: [{ actorName: "秘密の実行者" }] });
+  assert.doesNotMatch(JSON.stringify(playerView(game, 0)), /nightHistory|秘密の実行者/);
+  assert.equal(gameEndedMessage(game, 0), null);
+  game.phase = "end";
+  game.winText = "🎉 イノセント陣営の勝利！";
+  const msg = gameEndedMessage(game, 0);
+  assert.deepEqual(msg.result.nightHistory, game.nightHistory);
+  assert.doesNotMatch(JSON.stringify(msg.view), /nightHistory|秘密の実行者/);
 });
