@@ -3974,3 +3974,19 @@ test("オンライン議論への移行時にだけ議論タブを開く", () =>
   assert.equal(elements.get("actionLogTab").getAttribute("aria-pressed"), "true");
   assert.ok(elements.get("dialogueLogSection").classList.contains("tab-hidden"));
 });
+
+test("ソロの同数投票は結果に続いて票数を表示し、夜履歴は結果画面だけに出す", () => {
+  const { FB, elements } = loadGame({ seedSettings: BASE_SETTINGS });
+  FB.setupGame();
+  const s = FB.state;
+  s.phase = "vote";
+  s.nightHistory.push({ day: 1, actions: [{ actorName: "ミオ", roleKey: "guardian", actionType: "protect", targetName: "ルナ" }] });
+  FB.tallyVotes(new Map([[1, 2], [0, 2]]));
+  const lines = elements.get("actionLog").children.map(c => c.textContent);
+  const tie = lines.findIndex(t => t.includes("追放なし"));
+  assert.ok(tie >= 0);
+  assert.ok(lines[tie + 1].includes(`票数：${s.players[0].name} 2票・${s.players[1].name} 2票`));
+  assert.doesNotMatch(lines.join(""), /ルナを守った/);
+  FB.showResults("🎉 イノセント陣営の勝利！");
+  assert.match(elements.get("resultNightHistory").innerHTML, /ミオ（守り手）→ ルナを守った/);
+});

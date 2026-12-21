@@ -329,6 +329,8 @@
     .result-sub { margin: 0 0 12px; text-align: center; font-weight: 800; color: var(--muted); }
     .result-highlights { display: grid; gap: 4px; margin: 0 0 12px; }
     .result-highlight { background: #fff7e6; border: 1px solid #ffe1a8; border-radius: 10px; padding: 6px 10px; font-size: 0.88rem; font-weight: 800; color: #7a4d00; text-align: center; }
+    .night-history { margin-top: 16px; text-align: left; font-size: 13px; line-height: 1.7; }
+    .night-history-day { margin-top: 8px; padding-top: 6px; border-top: 1px solid #bbaacc66; }
     .result-rows { display: grid; gap: 6px; }
     .result-row { display: grid; grid-template-columns: 40px 1fr auto; gap: 10px; align-items: center;
       background: #fff; border: 1px solid #f6ecff; border-radius: 12px; padding: 6px 10px; }
@@ -1283,6 +1285,7 @@
       <p id="resultSub" class="result-sub"></p>
       <div id="resultHighlights" class="result-highlights"></div>
       <div id="resultRows" class="result-rows"></div>
+      <div id="resultNightHistory"></div>
     </section>
 
     <div class="control-bar">
@@ -1321,7 +1324,7 @@
   // 試合ロジックの共有モジュール（game-logic.js）から、DOM を使わない純粋な
   // データと関数を受け取る。フェーズ0：オンライン対戦のため Node でも
   // ブラウザでも動く形に切り出している。
-  const { SOLO_TALK_LIMIT_PER_DAY, applyCannedTalk, buildSoloDiscussView, ROLES, PHASE_META, PLAYER_NAMES, PLAYER_ICONS, ICON_SLUGS, CHAR_TALK, charTalkPool, pickTalkLine, CLUMSY_SEER_RATE, rand, dealRoles, resolveVoteTally, checkWinCondition, getEffectiveRoleKey, getPublicRoleKey, migrateFactionWins, formatActionLog, resolveNightActions: resolveNightActionsLogic, clearPrivateSuspicionFor, decaySuspicion, cpuVotePick: cpuVotePickLogic, planNightActions: planNightActionsLogic, planDiscussionTalks: planDiscussionTalksLogic, buildHighlights: buildHighlightsLogic, buildResultHighlightsView: buildResultHighlightsViewLogic, applySoloStats: applySoloStatsLogic, applyPnpStats: applyPnpStatsLogic, buildStatsView: buildStatsViewLogic, buildResultSummary: buildResultSummaryLogic, buildResultRowsView: buildResultRowsViewLogic, getPhaseHint: getPhaseHintLogic, getFakeAlliesText: getFakeAlliesTextLogic, roleHtmlFor: roleHtmlForLogic, buildRoleCardView: buildRoleCardViewLogic, buildCardsView: buildCardsViewLogic, buildRoleInfoView: buildRoleInfoViewLogic, buildRoleGuideView: buildRoleGuideViewLogic, buildParadeView: buildParadeViewLogic, buildLobbyRosterView: buildLobbyRosterViewLogic, buildDiscussTimerView: buildDiscussTimerViewLogic, buildPnpCoverView: buildPnpCoverViewLogic, buildPnpRoleView: buildPnpRoleViewLogic, buildPnpNightResultView: buildPnpNightResultViewLogic, buildPnpNightActionView: buildPnpNightActionViewLogic, buildPnpTurnBannerText: buildPnpTurnBannerTextLogic, buildStageView: buildStageViewLogic, canUseMouse, nextPnpMouse, needsNightTarget, buildDrawView: buildDrawViewLogic, normalizeSettings: normalizeSettingsLogic, buildSettingsView: buildSettingsViewLogic, normalizeRoomSettings: normalizeRoomSettingsLogic, isOnlineAvailable: isOnlineAvailableLogic, buildOnlineLobbyView: buildOnlineLobbyViewLogic, buildOnlineGameView: buildOnlineGameViewLogic, buildOnlineDiscussView: buildOnlineDiscussViewLogic, ineligibleTargetIds, LOG_FOLD_DEFAULT, initialActiveLogTab, buildLogTabsView, normalizeLogFold: normalizeLogFoldLogic, buildLogFoldView: buildLogFoldViewLogic, withLogFolded: withLogFoldedLogic, buildAchievementsView: buildAchievementsViewLogic, buildAchievementsChipsView: buildAchievementsChipsViewLogic, buildCutinItem: buildCutinItemLogic, buildCutinFaceHtml: buildCutinFaceHtmlLogic, buildCutinView: buildCutinViewLogic, cutinSfxFor: cutinSfxForLogic, SPEECH_BUBBLE_MS, buildSpeechBubbleItem: buildSpeechBubbleItemLogic, buildSpeechBubbleView: buildSpeechBubbleViewLogic, pickNextSpeechBubble: pickNextSpeechBubbleLogic, buildShakeView: buildShakeViewLogic, buildConfettiView: buildConfettiViewLogic, CONFETTI_REMOVE_MS, buildStageBounceView: buildStageBounceViewLogic, buildStageEventMotionView: buildStageEventMotionViewLogic, buildGhostWalkerView: buildGhostWalkerViewLogic, buildStageFlashView: buildStageFlashViewLogic, OWN_ACTION_FAMILIES, buildOwnActionMotionView: buildOwnActionMotionViewLogic, buildNightCutinsView: buildNightCutinsViewLogic, buildOnlineNightCutinsView: buildOnlineNightCutinsViewLogic, buildRevealMouseView: buildRevealMouseViewLogic } = globalThis.FakeBloomLogic;
+  const { SOLO_TALK_LIMIT_PER_DAY, applyCannedTalk, buildSoloDiscussView, ROLES, PHASE_META, PLAYER_NAMES, PLAYER_ICONS, ICON_SLUGS, CHAR_TALK, charTalkPool, pickTalkLine, CLUMSY_SEER_RATE, rand, dealRoles, resolveVoteTally, buildVoteDistribution, formatVoteDistribution, buildNightHistoryView, checkWinCondition, getEffectiveRoleKey, getPublicRoleKey, migrateFactionWins, formatActionLog, resolveNightActions: resolveNightActionsLogic, clearPrivateSuspicionFor, decaySuspicion, cpuVotePick: cpuVotePickLogic, planNightActions: planNightActionsLogic, planDiscussionTalks: planDiscussionTalksLogic, buildHighlights: buildHighlightsLogic, buildResultHighlightsView: buildResultHighlightsViewLogic, applySoloStats: applySoloStatsLogic, applyPnpStats: applyPnpStatsLogic, buildStatsView: buildStatsViewLogic, buildResultSummary: buildResultSummaryLogic, buildResultRowsView: buildResultRowsViewLogic, getPhaseHint: getPhaseHintLogic, getFakeAlliesText: getFakeAlliesTextLogic, roleHtmlFor: roleHtmlForLogic, buildRoleCardView: buildRoleCardViewLogic, buildCardsView: buildCardsViewLogic, buildRoleInfoView: buildRoleInfoViewLogic, buildRoleGuideView: buildRoleGuideViewLogic, buildParadeView: buildParadeViewLogic, buildLobbyRosterView: buildLobbyRosterViewLogic, buildDiscussTimerView: buildDiscussTimerViewLogic, buildPnpCoverView: buildPnpCoverViewLogic, buildPnpRoleView: buildPnpRoleViewLogic, buildPnpNightResultView: buildPnpNightResultViewLogic, buildPnpNightActionView: buildPnpNightActionViewLogic, buildPnpTurnBannerText: buildPnpTurnBannerTextLogic, buildStageView: buildStageViewLogic, canUseMouse, nextPnpMouse, needsNightTarget, buildDrawView: buildDrawViewLogic, normalizeSettings: normalizeSettingsLogic, buildSettingsView: buildSettingsViewLogic, normalizeRoomSettings: normalizeRoomSettingsLogic, isOnlineAvailable: isOnlineAvailableLogic, buildOnlineLobbyView: buildOnlineLobbyViewLogic, buildOnlineGameView: buildOnlineGameViewLogic, buildOnlineDiscussView: buildOnlineDiscussViewLogic, ineligibleTargetIds, LOG_FOLD_DEFAULT, initialActiveLogTab, buildLogTabsView, normalizeLogFold: normalizeLogFoldLogic, buildLogFoldView: buildLogFoldViewLogic, withLogFolded: withLogFoldedLogic, buildAchievementsView: buildAchievementsViewLogic, buildAchievementsChipsView: buildAchievementsChipsViewLogic, buildCutinItem: buildCutinItemLogic, buildCutinFaceHtml: buildCutinFaceHtmlLogic, buildCutinView: buildCutinViewLogic, cutinSfxFor: cutinSfxForLogic, SPEECH_BUBBLE_MS, buildSpeechBubbleItem: buildSpeechBubbleItemLogic, buildSpeechBubbleView: buildSpeechBubbleViewLogic, pickNextSpeechBubble: pickNextSpeechBubbleLogic, buildShakeView: buildShakeViewLogic, buildConfettiView: buildConfettiViewLogic, CONFETTI_REMOVE_MS, buildStageBounceView: buildStageBounceViewLogic, buildStageEventMotionView: buildStageEventMotionViewLogic, buildGhostWalkerView: buildGhostWalkerViewLogic, buildStageFlashView: buildStageFlashViewLogic, OWN_ACTION_FAMILIES, buildOwnActionMotionView: buildOwnActionMotionViewLogic, buildNightCutinsView: buildNightCutinsViewLogic, buildOnlineNightCutinsView: buildOnlineNightCutinsViewLogic, buildRevealMouseView: buildRevealMouseViewLogic } = globalThis.FakeBloomLogic;
 
   const ICON_IMGS = {}; // filled by loadIcons() from icons/<slug>.b64
 
@@ -1406,6 +1409,7 @@
       protectedTargets: new Set(),
       nightReport: { type: "none", victimId: null },
       nightActions: {},
+      nightHistory: [],
       nightActionTypes: {},
       fakeIntel: {},
       bombs: [],
@@ -2457,8 +2461,10 @@
   function tallyVotes(votes) {
     // 集計そのものは共有モジュール（resolveVoteTally）に切り出し済み。
     const { winnerId, max } = resolveVoteTally(votes);
+    const distribution = formatVoteDistribution(buildVoteDistribution(votes, state.players));
     if (winnerId === null) {
       actionLog(formatActionLog("voteTie", { label: "投票", votes: max }));
+      if (distribution) actionLog(distribution);
       showCutin("🗳️ 投票結果", "同数のため追放なし", "phase");
       const winTie = checkWin();
       if (winTie) {
@@ -2484,6 +2490,7 @@
     showCutin("🗳️ 投票結果", `${ex.name} が追放された`, "phase", null, { charId: ex.id });
     actionLog(formatActionLog("voteEliminated", { label: "投票", target: ex.name, votes: max }));
     actionLog(formatActionLog("roleReveal", { label: "投票", target: ex.name, role: ROLES[getPublicRoleKey(ex)].name, faction: ROLES[getPublicRoleKey(ex)].faction }));
+    if (distribution) actionLog(distribution);
 
     const win = checkWin();
     if (win) {
@@ -2541,6 +2548,7 @@
     el("resultSub").textContent = summary.sub;
     el("resultHighlights").innerHTML = buildResultHighlightsViewLogic(buildHighlights());
     el("resultRows").innerHTML = buildResultRowsViewLogic(summary.rows, ICON_IMGS);
+    el("resultNightHistory").innerHTML = buildNightHistoryView(state.nightHistory);
     // パス＆プレイの戦績はソロと別キーに記録する（フェーズ4）。
     if (state.mode === "pnp") recordPnpStats(winText);
     else recordStats(winText);
@@ -3474,9 +3482,8 @@
   // tallyVotes と同じく、結果のカットインも出す（追放時は幽霊歩行者付き）。
   function applyOnlineVoteResolved(vote) {
     for (const msg of vote.logs || []) actionLog(msg);
-    if (Array.isArray(vote.tally) && vote.tally.length) {
-      actionLog(`🗳️ 票数：${vote.tally.map(t => `${t.name} ${t.votes}票`).join("・")}`);
-    }
+    const distribution = formatVoteDistribution(vote.tally);
+    if (distribution) actionLog(distribution);
     const players = (online.view && online.view.players) || [];
     if (vote.exiledId === null || vote.exiledId === undefined) {
       showCutin("🗳️ 投票結果", "同数のため追放なし", "phase", null, { players });
@@ -3499,6 +3506,7 @@
     el("resultSub").textContent = result.sub || "";
     el("resultHighlights").innerHTML = buildResultHighlightsViewLogic(result.highlights || []);
     el("resultRows").innerHTML = buildResultRowsViewLogic(rows, ICON_IMGS);
+    el("resultNightHistory").innerHTML = buildNightHistoryView(result.nightHistory);
     el("resultPanel").classList.remove("hidden");
     el("titleBtn").classList.remove("hidden");
     el("retryBtn").classList.add("hidden");
