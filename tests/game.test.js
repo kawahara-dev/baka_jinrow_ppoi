@@ -3990,3 +3990,38 @@ test("ソロの同数投票は結果に続いて票数を表示し、夜履歴�
   FB.showResults("🎉 イノセント陣営の勝利！");
   assert.match(elements.get("resultNightHistory").innerHTML, /ミオ（守り手）→ ルナを守った/);
 });
+
+test("タイトルで配役プリセットを選ぶと保存され、カスタム時は選択が外れる", () => {
+  const { FB, elements, localStorage } = loadGame();
+  const buttons = elements.get("rolePresets").children;
+  assert.deepEqual(buttons.map(b => b.dataset.preset), ["beginner", "standard", "chaos", "random"]);
+  assert.equal(buttons[3].getAttribute("aria-pressed"), "true");
+  const before = { ...FB.gameSettings };
+  buttons[0].dispatch("click");
+  const expected = { ...before, fakeCount: "1", bomber: "off" };
+  assert.deepEqual({ ...FB.gameSettings }, expected);
+  assert.deepEqual(JSON.parse(localStorage.getItem("fakeBloomSettings")), expected);
+  assert.equal(buttons[0].getAttribute("aria-pressed"), "true");
+  assert.ok(buttons[0].classList.contains("active"));
+  assert.equal(buttons[3].getAttribute("aria-pressed"), "false");
+  assert.match(elements.get("rolePresetNote").textContent, /イノセント有利/);
+  FB.gameSettings.bomber = "on";
+  FB.paintSettings();
+  assert.ok(buttons.every(b => !b.classList.contains("active")));
+  assert.equal(elements.get("rolePresetNote").textContent, "カスタム設定");
+});
+
+test("オンラインの配役プリセットは2項目だけを一度に送信する", () => {
+  const { FB, elements } = loadGame({ serverServed: true });
+  const sent = [];
+  Object.assign(FB.online, { playerId: 0, hostId: 0, socket: { readyState: 1, send: data => sent.push(JSON.parse(data)) } });
+  FB.renderOnlineLobby();
+  const panel = elements.get("onlineSettingsPanel");
+  assert.equal(panel.innerHTML.match(/data-preset=/g).length, 4);
+  assert.match(panel.innerHTML, /data-preset="chaos"/);
+  const target = { dataset: { preset: "chaos" }, closest() { return this; } };
+  panel.dispatch("click", { target });
+  target.disabled = true;
+  panel.dispatch("click", { target });
+  assert.deepEqual(sent, [{ type: "setSettings", settings: { fakeCount: "2", bomber: "on" } }]);
+});
