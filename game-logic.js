@@ -20,7 +20,7 @@
       shortDesc: "夜に1人の陣営を調べられる。",
       nightActionHint: "怪しい相手を1人選んで調査しよ。",
       resultInterpretation: "表示された陣営をそのまま参考にしてOK。",
-      riskNote: "相手が『なりすまし』だと65%でイノセント判定に化けることがある。",
+      riskNote: "相手が『なりすまし』だと20%でイノセント判定に化けることがある。",
       nightAction: { type: "investigate", priority: 20, allowSelf: false }
     },
     guardian: {
@@ -135,12 +135,12 @@
       name: "フェイクガール",
       icon: "🎭",
       faction: "インポスター",
-      desc: "インポスター陣営として夜に1人を脱落させる。襲撃しない夜は、イノセント側1人の夜行動を妨害する。",
+      desc: "インポスター陣営として夜に1人を脱落させる。襲撃しない夜は、イノセント側1人の夜行動を妨害する。インポスター2人のときは初日の夜は襲撃できない。",
       guideDesc: "襲撃しない夜は、イノセント側1人の行動を妨害する。",
       shortDesc: "夜に仲間と1人を襲撃できる。襲撃しない夜は1人の行動を妨害できる。",
       nightActionHint: "仲間と相談した想定で、インポスター陣営として襲撃先を1人に絞る。",
       resultInterpretation: "襲撃が通れば盤面有利、守られると計画を立て直し。妨害された相手はその夜、能力を使えない。",
-      riskNote: "守り手の防衛先に当たると襲撃失敗。襲撃は陣営で1回だけ。",
+      riskNote: "守り手の防衛先に当たると襲撃失敗。襲撃は陣営で1回だけ。インポスター2人のときは初日の夜は襲撃できない。",
       nightAction: { type: "attack", priority: 40, allowSelf: false }
     },
     mimic: {
@@ -152,7 +152,7 @@
       shortDesc: "調査でイノセントに見えることがある。襲撃しない夜は1人の役職を盗み見できる。",
       nightActionHint: "占いをいなしつつ、インポスター陣営の襲撃先相談に乗る立ち回り。",
       resultInterpretation: "調査を受けると、相手視点でイノセント結果が出る可能性がある。盗み見で占い師や守り手が割れると、優先的に狙われる。",
-      riskNote: "target.roleKey === \"mimic\" のとき65%でイノセント判定に化ける。襲撃実行はインポスター陣営で1回だけ。",
+      riskNote: "target.roleKey === \"mimic\" のとき20%でイノセント判定に化ける。襲撃実行はインポスター陣営で1回だけ。インポスター2人のときは初日の夜は襲撃できない。",
       nightAction: { type: "attack", priority: 40, allowSelf: false }
     },
     bomber: {
@@ -385,9 +385,12 @@
   const INNOCENT_ROLE_KEYS = ["apprenticeSeer", "guardian", "tracker", "villager", "police", "lookout", "trapper", "doctor", "mouse", "politician"];
   // うっかり占い師は独立役職ではなく、見習い占い師の隠し個体。
   // 占い師のうちこの割合が「うっかり個体」になり、本人にも分からない
-  // まま 45% の確率で判定がランダムに上書きされる。出現率は
-  // シミュレーションで勝率を見ながら調整する（目安 30〜40%）。
-  const CLUMSY_SEER_RATE = 0.35;
+  // まま 45% の確率で判定がランダムに上書きされる。
+  // 勝率調整案5（2026-12-23）で出現率を 35% → 15% に下げた。
+  const CLUMSY_SEER_RATE = 0.15;
+  // なりすましが調査でイノセント判定に化ける確率。
+  // 勝率調整案5（2026-12-23）で 65% → 20% に下げた。
+  const MIMIC_SLIP_RATE = 0.2;
 
   function rand(arr, random) {
     const rnd = typeof random === "function" ? random : Math.random;
@@ -873,7 +876,7 @@
           // Feign's Insane: a baka's investigation result is entirely fake.
           result = rnd() < 0.5 ? "イノセント" : "インポスター";
         } else {
-          if (target.roleKey === "mimic" && rnd() < 0.65) result = "イノセント";
+          if (target.roleKey === "mimic" && rnd() < MIMIC_SLIP_RATE) result = "イノセント";
           // うっかり個体の占い師は本人も知らないまま 45% で判定がズレる。
           if (actor.clumsy && rnd() < 0.45) result = rnd() < 0.5 ? "イノセント" : "インポスター";
         }
@@ -1057,7 +1060,9 @@
     const voteJitter = difficulty === "easy" ? 3.2 : difficulty === "hard" ? 0.1 : 1;
     let candidates = alive.filter(x => x.id !== voter.id);
     const isFake = p => p.roleKey === "fakeGirl" || p.roleKey === "mimic";
-    if (isFake(voter)) {
+    // 仲間への投票回避は hard のみ（勝率調整案5、2026-12-23。
+    // easy / normal のインポスターは疑念次第で仲間にも投票する）。
+    if (isFake(voter) && difficulty === "hard") {
       const opponents = candidates.filter(p => !isFake(p));
       if (opponents.length) candidates = opponents;
     }
@@ -1213,7 +1218,12 @@
         const pool = intelTargets.length ? intelTargets : victims;
         attackTarget = pick(pool.length ? pool : fallbackVictims)?.id;
       }
-      registerAction(fakeActor.id, attackTarget);
+      // 勝率調整案5（2026-12-23）：インポスター2人陣営のときだけ、
+      // 初日の夜は襲撃できない（妨害・盗み見などの能力は通常どおり。
+      // 襲撃担当はその夜なにもしない）。
+      if (!(state.day === 1 && fakeSide.length === 2)) {
+        registerAction(fakeActor.id, attackTarget);
+      }
 
       // Feign-style: fake members who are not leading tonight's attack use
       // their role ability instead. The mimic spies on a player's real role
@@ -1945,13 +1955,14 @@
   // 配役プリセット（デザインレビューC3）：fakeCount と bomber の組を
   // ワンタップで切り替える推奨設定。保存形式は変えず、組そのものを
   // 既存キーに書く。note の有利不利は自動プレイの勝率計測に基づく
-  // （2026-12-22、各500試合：はじめてはイノセント約63%、スタンダード／
-  // カオスは約26%、おまかせは約39%）。
+  // （2026-12-23 勝率調整案5適用後、各4,000試合のイノセント勝率：
+  // はじめて約67%、スタンダード約39%、カオス約34%（ボマー約7%）、
+  // おまかせ約47%）。
   const ROLE_PRESETS = [
     { id: "beginner", label: "はじめて", fakeCount: "1", bomber: "off", note: "インポスター1人・ボマーなし（イノセント有利）" },
     { id: "standard", label: "スタンダード", fakeCount: "2", bomber: "off", note: "インポスター2人・ボマーなし（インポスター有利）" },
-    { id: "chaos", label: "カオス", fakeCount: "2", bomber: "on", note: "インポスター2人＋ボマーあり" },
-    { id: "random", label: "おまかせ", fakeCount: "random", bomber: "random", note: "人数もボマーもランダム" },
+    { id: "chaos", label: "カオス", fakeCount: "2", bomber: "on", note: "インポスター2人＋ボマーあり（インポスター有利）" },
+    { id: "random", label: "おまかせ", fakeCount: "random", bomber: "random", note: "人数もボマーもランダム（ほぼ互角）" },
   ];
 
   function applyRolePreset(settings, presetId) {
@@ -2679,6 +2690,7 @@
     FREE_TALK_MAX_LENGTH,
     INNOCENT_ROLE_KEYS,
     CLUMSY_SEER_RATE,
+    MIMIC_SLIP_RATE,
     rand,
     dealRoles,
     resolveVoteTally,

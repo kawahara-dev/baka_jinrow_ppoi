@@ -928,7 +928,8 @@ async function driveToVotePhase(port) {
 }
 
 test("投票：両方の人間が投票すると voteResolved が届き、翌日の夜へ進む", async () => {
-  // seed 4754：両人間とも夜を生き延び、2番へ投票すると 3票で2番が追放される。
+  // seed 4：両人間とも夜を生き延び、2番へ投票すると 3票で2番が追放される。
+  // （勝率調整案5で初日襲撃なし等が入り seed 4754 の流れが変わったため再探索）
   await withServer(async (port) => {
     const { host, guest, hq, gq } = await driveToVotePhase(port);
     try {
@@ -961,13 +962,13 @@ test("投票：両方の人間が投票すると voteResolved が届き、翌日
       host.close();
       guest.close();
     }
-  }, { random: seededRandom(4754), nightTimeoutMs: 150, discussTimeoutMs: 5000, voteTimeoutMs: 5000 });
+  }, { random: seededRandom(4), nightTimeoutMs: 150, discussTimeoutMs: 5000, voteTimeoutMs: 5000 });
 });
 
 test("投票：タイムアウトで誰も投票しなくても集計される", async () => {
-  // seed 4753：誰も投票しないまま 150ms の投票タイマーが切れると、
-  // 未入力の人間は CPU と同じ疑念ベースで選んで集計される。
-  // 追放先は B1第2歩（占い主張が聞き手CPUの疑念に伝わる）で 0 から 4 に変わった。
+  // seed 11：誰も投票しないまま 150ms の投票タイマーが切れると、
+  // 未入力の人間は CPU と同じ疑念ベースで選んで集計され、4番が追放される。
+  // （勝率調整案5で seed 4753 の流れが変わったため再探索）
   await withServer(async (port) => {
     const { host, guest, hq, gq } = await driveToVotePhase(port);
     try {
@@ -984,12 +985,13 @@ test("投票：タイムアウトで誰も投票しなくても集計される",
       host.close();
       guest.close();
     }
-  }, { random: seededRandom(4753), nightTimeoutMs: 150, discussTimeoutMs: 5000, voteTimeoutMs: 150 });
+  }, { random: seededRandom(11), nightTimeoutMs: 150, discussTimeoutMs: 5000, voteTimeoutMs: 150 });
 });
 
 test("投票：切断した人間は棄権になり、残りの投票で集計が進む", async () => {
-  // seed 4754：ゲストが投票中に切断すると棄権扱いになり、ホスト1人の
+  // seed 30：ゲストが投票中に切断すると棄権扱いになり、ホスト1人の
   // 投票だけで集計される（2番と5番が2票ずつで追放なし）。
+  // （勝率調整案5で seed 4754 の流れが変わったため再探索）
   await withServer(async (port) => {
     const { host, guest, hq, gq } = await driveToVotePhase(port);
     try {
@@ -1014,12 +1016,13 @@ test("投票：切断した人間は棄権になり、残りの投票で集計�
       host.close();
       guest.close();
     }
-  }, { random: seededRandom(4754), nightTimeoutMs: 150, discussTimeoutMs: 5000, voteTimeoutMs: 5000 });
+  }, { random: seededRandom(30), nightTimeoutMs: 150, discussTimeoutMs: 5000, voteTimeoutMs: 5000 });
 });
 
 test("投票：最後のインポスター追放で gameEnded が届き、結果が開示される", async () => {
-  // seed 15658295：夜に 2番（バカ）が倒れ、両人間が 4番へ投票すると
-  // 最後のインポスターが追放されてイノセントの勝利になる。
+  // seed 19922：夜に 2番（バカ）が倒れ、両人間が 4番へ投票すると
+  // 最後のインポスター（5番）が追放されてイノセントの勝利になる。
+  // （勝率調整案5で seed 15658295 の流れが変わったため再探索）
   await withServer(async (port) => {
     const { host, guest, hq, gq } = await startTwoPlayerGame(port);
     try {
@@ -1057,9 +1060,9 @@ test("投票：最後のインポスター追放で gameEnded が届き、結果
         assert.equal(msg.result.sub, "オンライン対戦（人間2人）で遊びました。");
         assert.ok(Array.isArray(msg.result.highlights));
         assert.equal(msg.result.rows.length, 8);
-        // CPU の票が集まり、最後のインポスター 6番が追放された
-        // （人間2人は 4番へ入れていたが、票の最多は 6番だった）。
-        const exiledRow = msg.result.rows.find((r) => r.id === 6);
+        // CPU の票が集まり、最後のインポスター 5番が追放された
+        // （人間2人は 4番へ入れていたが、票の最多は 5番だった）。
+        const exiledRow = msg.result.rows.find((r) => r.id === 5);
         assert.equal(exiledRow.roleKey, "mimic");
         assert.equal(exiledRow.faction, "インポスター");
         assert.equal(exiledRow.status, "1日目に脱落（追放）");
@@ -1069,13 +1072,13 @@ test("投票：最後のインポスター追放で gameEnded が届き、結果
         // 試合終了後の開示：夜に倒れたバカの実役職も行に入る。
         const nightDeadRow = msg.result.rows.find((r) => r.id === 2);
         assert.equal(nightDeadRow.roleKey, "baka");
-        assert.equal(nightDeadRow.displayNote, "（表示：見習い占い師）");
+        assert.equal(nightDeadRow.displayNote, "（表示：守り手）");
       }
     } finally {
       host.close();
       guest.close();
     }
-  }, { random: seededRandom(15658295), nightTimeoutMs: 5000, discussTimeoutMs: 5000, voteTimeoutMs: 5000 });
+  }, { random: seededRandom(19922), nightTimeoutMs: 5000, discussTimeoutMs: 5000, voteTimeoutMs: 5000 });
 });
 
 test("夜：夜の解決で決着したら nightResolved のあと gameEnded が届く", async () => {

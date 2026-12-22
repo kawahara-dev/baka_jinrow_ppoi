@@ -10,6 +10,17 @@ const { loadGame } = require("./harness");
 
 const BASE_SETTINGS = { fakeCount: "2", bomber: "off", sound: "off", difficulty: "normal" };
 
+// 決定的な乱数（mulberry32）。勝率のシミュレーションを再現可能にする。
+function seededRandom(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 // 全員を村ガールに戻す（役職固定テストの土台）。人間以外のプレイヤーを返す。
 function resetToVillagers(FB) {
   const s = FB.state;
@@ -523,7 +534,7 @@ test("setupGame: うっかり占い師は独立役職ではなく、占い師の
     assert.notEqual(baka.fakeDisplayRoleKey, "clumsySeer");
   }
   const rate = clumsyGames / games;
-  assert.ok(rate > 0.2 && rate < 0.5, `うっかり個体の出現率が 30〜40% 目安: ${(rate * 100).toFixed(0)}%`);
+  assert.ok(rate > 0.05 && rate < 0.28, `うっかり個体の出現率が 15% 目安: ${(rate * 100).toFixed(0)}%`);
 });
 
 test("resolveNightActions: うっかり個体の占い師は判定がズレる（本人には分からない）", () => {
@@ -598,9 +609,17 @@ test("シミュレーション: Feign 式秘匿化でも陣営勝率は目安か
   // 約1% と安定していた。標本を目安と同じ 200 試合に増やし、
   // 判定幅（28〜68% / ボマー 15% 以下）は変えずに誤検出を減らす。
   const counts = { "イノセント": 0, "インポスター": 0, "ニュートラル": 0 };
-  const N = 200;
+  // 2026-12-23 の計測では、勝率調整案5の適用前はイノセント約39% /
+  // インポスター約60% で、200試合だとばらつきだけで約1%の確率で上限
+  // 68% を超えて落ちていた。判定幅は変えず、標本を 600 試合に増やし、
+  // 乱数も seed 固定にして、結果が実行ごとに変わらないようにする。
+  // 案5適用後のおまかせはイノセント約47%（各4,000試合計測）で、
+  // 判定幅の中央付近に収まる。
+  const N = 600;
+  const { FB, elements, sandbox } = loadGame({ seedSettings: { fakeCount: "random", bomber: "random", sound: "off", difficulty: "normal" } });
+  sandbox.Math = Object.create(Math);
+  sandbox.Math.random = seededRandom(20261223);
   for (let i = 0; i < N; i++) {
-    const { FB, elements } = loadGame({ seedSettings: { fakeCount: "random", bomber: "random", sound: "off", difficulty: "normal" } });
     const end = playFullGame(FB, elements);
     assert.equal(end.phase, "end", `試合 #${i} が終わらなかった`);
     counts[end.winnerFaction]++;
@@ -1313,6 +1332,7 @@ test("パス＆プレイ フェーズ2: インポスター人間の代表者が�
   s.players.forEach((p) => { p.roleKey = "villager"; p.fakeDisplayRoleKey = null; });
   humans[0].roleKey = "fakeGirl";
   humans[1].roleKey = "mimic"; // インポスター人間2人：代表者は humans[0]
+  s.day = 2; // 勝率調整案5：2人陣営の初日は襲撃できないため2日目で検証
   const victim = cpus[0];
   // 受け渡しを全員分進める
   for (let i = 0; i < 2; i++) {
@@ -1369,6 +1389,7 @@ test("パス＆プレイ フェーズ3: インポスター非代表者は襲撃�
   s.players.forEach((p) => { p.roleKey = "villager"; p.fakeDisplayRoleKey = null; });
   humans[0].roleKey = "fakeGirl"; // 代表者（humanPlayerIds の先頭）
   humans[1].roleKey = "mimic"; // 非代表者：盗み見の対象を入力する
+  s.day = 2; // 勝率調整案5：2人陣営の初日は襲撃できないため2日目で検証
   const victim = cpus[0];
   const spyTarget = cpus[1];
   // 受け渡しを全員分進める

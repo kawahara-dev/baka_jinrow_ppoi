@@ -84,7 +84,8 @@ test("rand は配列の要素を1つ返す", () => {
     assert.ok(["a", "b", "c"].includes(Logic.rand(["a", "b", "c"])));
   }
   assert.equal(Logic.INNOCENT_ROLE_KEYS.length, 10);
-  assert.equal(Logic.CLUMSY_SEER_RATE, 0.35);
+  assert.equal(Logic.CLUMSY_SEER_RATE, 0.15);
+  assert.equal(Logic.MIMIC_SLIP_RATE, 0.2);
 });
 
 test("game-logic.js は DOM・ストレージ・通信を使わない（Node 移植の前提）", () => {
@@ -772,7 +773,7 @@ test("planNightActions：ポリスは能力者を妨害し、ボマーは爆弾�
 test("planNightActions：インポスター陣営は盗み見の情報を優先し、easy では無視する", () => {
   const roles = ["fakeGirl", "mimic", "apprenticeSeer", "villager", "villager", "villager", "villager", "villager"];
   for (let s = 0; s < 20; s++) {
-    const state = makePlanState(roles, { playerId: 7, selectedId: 0, fakeIntel: { 2: "apprenticeSeer" } });
+    const state = makePlanState(roles, { day: 2, playerId: 7, selectedId: 0, fakeIntel: { 2: "apprenticeSeer" } });
     const r = Logic.planNightActions(state, planAlive(state), { difficulty: "normal", random: seededRandom(s) });
     // 襲撃担当（種別なし）の対象は情報のある占い師(2)。
     const attacker = [0, 1].find(id => r.nightActions[id] !== undefined && !(id in r.nightActionTypes));
@@ -782,7 +783,7 @@ test("planNightActions：インポスター陣営は盗み見の情報を優先�
   // easy では情報を使わず、被害者からランダムに選ぶ（20回で 2 以外も出る）。
   const easyTargets = new Set();
   for (let s = 0; s < 20; s++) {
-    const state = makePlanState(roles, { playerId: 7, selectedId: 0, fakeIntel: { 2: "apprenticeSeer" } });
+    const state = makePlanState(roles, { day: 2, playerId: 7, selectedId: 0, fakeIntel: { 2: "apprenticeSeer" } });
     const r = Logic.planNightActions(state, planAlive(state), { difficulty: "easy", random: seededRandom(s) });
     const attacker = [0, 1].find(id => r.nightActions[id] !== undefined && !(id in r.nightActionTypes));
     easyTargets.add(r.nightActions[attacker]);
@@ -794,7 +795,7 @@ test("planNightActions：インポスター陣営は盗み見の情報を優先�
 test("planNightActions：仲間の能力（盗み見・妨害）と単独インポスターの追加能力", () => {
   const roles = ["fakeGirl", "mimic", "guardian", "apprenticeSeer", "villager", "villager", "villager", "villager"];
   for (let s = 0; s < 20; s++) {
-    const state = makePlanState(roles, { playerId: 7, selectedId: 0 });
+    const state = makePlanState(roles, { day: 2, playerId: 7, selectedId: 0 });
     const r = Logic.planNightActions(state, planAlive(state), { difficulty: "normal", random: seededRandom(s) });
     const attacker = [0, 1].find(id => r.nightActions[id] !== undefined && !(id in r.nightActionTypes));
     const partner = attacker === 0 ? 1 : 0;
@@ -850,14 +851,14 @@ test("planNightActions：人間の入力（ソロの選択・パス＆プレイ�
   // パス＆プレイ：人間インポスター代表の襲撃入力が使われる。
   const rep = makePlanState(
     ["fakeGirl", "mimic", "villager", "villager", "villager", "villager", "villager", "villager"],
-    { mode: "pnp", humanPlayerIds: [0, 1], playerId: 0, selectedId: 4, pnpNightInputs: { 0: 3 } }
+    { day: 2, mode: "pnp", humanPlayerIds: [0, 1], playerId: 0, selectedId: 4, pnpNightInputs: { 0: 3 } }
   );
   const rr = Logic.planNightActions(rep, planAlive(rep), { difficulty: "normal", random: seededRandom(4) });
   assert.equal(rr.nightActions[0], 3, "代表者の襲撃入力が使われる");
   // 代表者が仲間を選んでいたらランダムな被害者に振り替える。
   const badRep = makePlanState(
     ["fakeGirl", "mimic", "villager", "villager", "villager", "villager", "villager", "villager"],
-    { mode: "pnp", humanPlayerIds: [0, 1], playerId: 0, selectedId: 4, pnpNightInputs: { 0: 1 } }
+    { day: 2, mode: "pnp", humanPlayerIds: [0, 1], playerId: 0, selectedId: 4, pnpNightInputs: { 0: 1 } }
   );
   const rb = Logic.planNightActions(badRep, planAlive(badRep), { difficulty: "normal", random: seededRandom(4) });
   assert.ok(rb.nightActions[0] >= 2 && rb.nightActions[0] <= 7, "仲間への襲撃入力は被害者に振り替える");
@@ -4750,4 +4751,483 @@ test("オンライン配役プリセットは開始前のホストだけが変�
     assert.equal(presets.presets.length, 4);
     assert.ok(presets.presets.every(p => p.disabled === disabled));
   }
+});
+
+// ---- 境界ケース：勝敗判定・投票・夜フェーズ・配役プリセット ----
+// 現行の仕様を固定するテストで、数値や挙動の変更は含まない。
+
+const BOMBER_SOLO = "💣 ボマーの単独勝利！最後の1人になったよ！";
+
+// 夜解決用の最小状態。roles は役職キーか、上書き付きのオブジェクト。
+function nightState(roles, nightActions = {}, extra = {}) {
+  return {
+    day: 2, mode: "solo", humanPlayerIds: [0], playerId: 0, selectedId: null,
+    players: roles.map((r, id) => ({
+      id, name: Logic.PLAYER_NAMES[id], alive: true, suspicion: 0, lastTarget: null,
+      fakeDisplayRoleKey: null, clumsy: false, deathCause: null, deathDay: null,
+      ...(typeof r === "string" ? { roleKey: r } : r),
+    })),
+    nightActions, nightActionTypes: {}, loneFakeAbility: null,
+    bombs: [], bombKills: 0, revives: 0, guardSaves: 0, fakeIntel: {},
+    nightReport: { type: "none", victimId: null },
+    ...extra,
+  };
+}
+function resolve(state, opts = { meId: -1, random: () => 0.99 }) {
+  return Logic.resolveNightActions(state, state.players.filter((p) => p.alive), opts);
+}
+const winOf = (state) => Logic.checkWinCondition(
+  state.players.filter((p) => p.alive).map((p) => p.roleKey), state.bombKills);
+
+// ソロの盤面を役職固定で用意する。人間は 0 番。
+function soloGame(roles, phase = "vote") {
+  const game = loadGame({ seedSettings: BASE_SETTINGS });
+  game.FB.setupGame();
+  const s = game.FB.state;
+  s.playerId = 0;
+  s.humanPlayerIds = [0];
+  s.phase = phase;
+  s.players.forEach((p, i) => Object.assign(p, {
+    roleKey: roles[i] || "villager", alive: i < roles.length,
+    fakeDisplayRoleKey: null, clumsy: false, suspicion: 0, privateSuspicion: {},
+  }));
+  return { ...game, s };
+}
+
+// ---- 勝敗判定 ----
+
+test("勝敗の境界：インポスターとイノセントの人数差が1・0・-1", () => {
+  const v = (n) => Array(n).fill("villager");
+  assert.equal(Logic.checkWinCondition([...v(3), "fakeGirl", "mimic"], 0), null, "3対2は続行");
+  assert.equal(Logic.checkWinCondition([...v(2), "fakeGirl", "mimic"], 0), IMPOSTOR_WIN, "2対2で決着");
+  assert.equal(Logic.checkWinCondition([...v(1), "fakeGirl", "mimic"], 0), IMPOSTOR_WIN, "1対2");
+  assert.equal(Logic.checkWinCondition([...v(2), "mimic"], 0), null, "2対1は続行");
+  assert.equal(Logic.checkWinCondition(["fakeGirl"], 0), IMPOSTOR_WIN, "インポスターだけ");
+});
+
+test("勝敗の境界：バカはイノセント、ボマーはどちらの人数にも数えない", () => {
+  assert.equal(Logic.checkWinCondition(["baka", "villager", "mimic"], 0), null);
+  assert.equal(Logic.checkWinCondition(["baka", "mimic"], 0), IMPOSTOR_WIN);
+  assert.equal(Logic.checkWinCondition(["villager", "bomber", "mimic"], 0), IMPOSTOR_WIN, "ボマーを足して2対1とは数えない");
+  assert.equal(Logic.checkWinCondition(["bomber", "mimic"], 0), IMPOSTOR_WIN);
+});
+
+test("勝敗の境界：横取りは2キルから・生存中だけ・決着の瞬間だけ", () => {
+  assert.equal(Logic.checkWinCondition(["villager", "bomber", "mimic"], 1), IMPOSTOR_WIN, "1キルでは横取りしない");
+  assert.equal(Logic.checkWinCondition(["villager", "bomber", "mimic"], 2), BOMBER_STEAL_WIN, "インポスター勝利も横取りする");
+  assert.equal(Logic.checkWinCondition(["bomber", "mimic"], 2), BOMBER_STEAL_WIN);
+  assert.equal(Logic.checkWinCondition(["villager", "villager", "bomber", "mimic"], 5), null, "決着前は何キルでも続行");
+  assert.equal(Logic.checkWinCondition(["villager", "mimic"], 2), IMPOSTOR_WIN, "脱落したボマーは横取りできない");
+  assert.equal(Logic.checkWinCondition(["villager"], 3), INNOCENT_WIN);
+  assert.equal(Logic.checkWinCondition(["bomber"], 2), BOMBER_SOLO, "最後の1人は単独勝利が優先");
+  assert.equal(Logic.checkWinCondition(["villager", "bomber"], undefined), INNOCENT_WIN, "キル数が未定義なら0扱い");
+});
+
+test("勝敗の境界：1夜に襲撃・罠・爆発が重なり全滅するとイノセント勝利になる（現行仕様）", () => {
+  // ボマーは脱落済みで、前夜の爆弾だけが残っている。
+  const state = nightState(["trapper", "villager", "fakeGirl"], { 0: 1, 2: 1 },
+    { bombs: [{ targetId: 0, explodeDay: 2 }] });
+  resolve(state);
+  assert.deepEqual(state.players.map((p) => p.deathCause), ["爆発", "襲撃", "罠"]);
+  assert.equal(winOf(state), INNOCENT_WIN);
+});
+
+test("勝敗の境界：同じ全滅の夜でもボマーが生きていれば単独勝利", () => {
+  const state = nightState(["trapper", "villager", "fakeGirl", "bomber"], { 0: 1, 2: 1 },
+    { bombs: [{ targetId: 0, explodeDay: 2 }] });
+  resolve(state);
+  assert.equal(winOf(state), BOMBER_SOLO);
+});
+
+// ---- 投票 ----
+
+test("得票分布：0票を除き、票数の降順・同数は id 昇順で、入力を変えない", () => {
+  const votes = new Map([[3, 2], [1, 2], [2, 0], [0, 3], [9, 1]]);
+  const players = [0, 1, 2, 3].map((id) => ({ id, name: `P${id}` }));
+  const dist = Logic.buildVoteDistribution(votes, players);
+  assert.deepEqual(dist.map((d) => [d.id, d.name, d.votes]), [[0, "P0", 3], [1, "P1", 2], [3, "P3", 2], [9, "不明", 1]]);
+  assert.deepEqual([...votes.keys()], [3, 1, 2, 0, 9]);
+  assert.equal(Logic.formatVoteDistribution(dist), "🗳️ 票数：P0 3票・P1 2票・P3 2票・不明 1票");
+  for (const empty of [null, undefined, []]) assert.equal(Logic.formatVoteDistribution(empty), "");
+});
+
+test("集計の境界：3人同数と、あとから単独首位が出る場合", () => {
+  assert.deepEqual(Logic.resolveVoteTally(new Map([[0, 2], [1, 2], [2, 2]])), { winnerId: null, max: 2 });
+  assert.deepEqual(Logic.resolveVoteTally(new Map([[0, 2], [1, 2], [2, 3]])), { winnerId: 2, max: 3 });
+  assert.deepEqual(Logic.resolveVoteTally(new Map([[0, 3], [1, 2], [2, 2]])), { winnerId: 0, max: 3 });
+});
+
+test("政治家の2票：同数にも逆転にもなり、政治家を装うバカは1票", () => {
+  const { FB } = loadGame({ seedSettings: BASE_SETTINGS });
+  const tally = (ballots) => {
+    const votes = new Map();
+    for (const [voter, target] of ballots) FB.addVoteTo(votes, target, voter);
+    return Logic.resolveVoteTally(votes);
+  };
+  const v = { roleKey: "villager" };
+  const politician = { roleKey: "politician" };
+  const baka = { roleKey: "baka", fakeDisplayRoleKey: "politician" };
+  assert.deepEqual(tally([[politician, 1], [v, 2], [v, 2]]), { winnerId: null, max: 2 });
+  assert.deepEqual(tally([[politician, 1], [v, 2]]), { winnerId: 1, max: 2 });
+  assert.deepEqual(tally([[baka, 1], [v, 2], [v, 2]]), { winnerId: 2, max: 2 });
+});
+
+test("投票で最後のインポスターを追放するとイノセント勝利、日は進まない", () => {
+  const { FB, s } = soloGame(["villager", "villager", "villager", "mimic"]);
+  s.day = 3;
+  FB.tallyVotes(new Map([[3, 3], [0, 1]]));
+  assert.equal(s.phase, "end");
+  assert.equal(s.winnerFaction, "イノセント");
+  assert.equal(s.day, 3);
+  assert.deepEqual([s.players[3].deathCause, s.players[3].deathDay], ["追放", 3]);
+});
+
+test("投票でイノセントを誤追放して同数になるとインポスター勝利", () => {
+  const { FB, s } = soloGame(["villager", "villager", "villager", "fakeGirl", "mimic"]);
+  FB.tallyVotes(new Map([[1, 3]]));
+  assert.equal(s.phase, "end");
+  assert.equal(s.winnerFaction, "インポスター");
+});
+
+test("2キル済みのボマーは追放されると横取りできず、残っていれば横取りする", () => {
+  const roles = ["villager", "villager", "bomber", "mimic"];
+  const exiled = soloGame(roles);
+  exiled.s.bombKills = 2;
+  exiled.FB.tallyVotes(new Map([[2, 3]]));
+  assert.equal(exiled.s.phase, "night", "2対1で続行");
+  const alive = soloGame(roles);
+  alive.s.bombKills = 2;
+  alive.FB.tallyVotes(new Map([[3, 3]]));
+  assert.equal(alive.s.phase, "end");
+  assert.equal(alive.s.winnerFaction, "ニュートラル");
+});
+
+test("同数投票は誰も脱落せず翌日の夜へ進む", () => {
+  const { FB, s } = soloGame(["villager", "villager", "villager", "mimic"]);
+  FB.tallyVotes(new Map([[1, 2], [3, 2]]));
+  assert.deepEqual([s.phase, s.day, s.executed], ["night", 2, null]);
+  assert.equal(s.players.filter((p) => p.alive).length, 4);
+});
+
+test("脱落者には投票できず、投票フェーズのまま変わらない", () => {
+  const { FB, s, alerts } = soloGame(["villager", "villager", "villager", "mimic"]);
+  s.players[1].alive = false;
+  s.selectedId = 1;
+  FB.doVote();
+  assert.equal(alerts.length, 1);
+  assert.equal(s.phase, "vote");
+  assert.equal(s.players.filter((p) => p.voted).length, 0);
+});
+
+// ---- 夜フェーズ ----
+
+test("夜の重なり：襲撃と爆発が同じ人に当たっても脱落は1回で、爆弾キルにならない", () => {
+  const state = nightState(["villager", "mimic", "bomber"], { 1: 0 }, { bombs: [{ targetId: 0, explodeDay: 2 }] });
+  resolve(state);
+  assert.equal(state.players[0].deathCause, "襲撃");
+  assert.equal(state.bombKills, 0);
+  assert.deepEqual(state.bombReport.explodedVictims, []);
+  assert.deepEqual(state.bombs, [], "爆弾は残らない");
+});
+
+test("夜の重なり：ドクターは襲撃と爆発が重なった患者も蘇生する", () => {
+  const state = nightState(["villager", "mimic", "doctor"], { 1: 0, 2: 0 }, { bombs: [{ targetId: 0, explodeDay: 2 }] });
+  resolve(state);
+  const p = state.players[0];
+  assert.deepEqual([p.alive, p.deathCause, p.deathDay], [true, null, null]);
+  assert.equal(state.doctorReport.cause, "attack");
+  assert.equal(state.revives, 1);
+});
+
+test("夜の重なり：護衛は襲撃と爆発の両方を防ぐ", () => {
+  const state = nightState(["villager", "mimic", "guardian"], { 1: 0, 2: 0 }, { bombs: [{ targetId: 0, explodeDay: 2 }] });
+  resolve(state);
+  assert.equal(state.players[0].alive, true);
+  assert.deepEqual([state.nightReport.type, state.bombReport.fizzled, state.guardSaves, state.bombKills], ["blocked", true, 1, 0]);
+});
+
+test("ドクター：襲われた自分は蘇生でき、爆発の蘇生はキル数を戻す", () => {
+  const self = nightState(["doctor", "mimic"], { 0: 0, 1: 0 });
+  resolve(self);
+  assert.equal(self.players[0].alive, true);
+  assert.equal(self.nightReport.type, "revived");
+  const bomb = nightState(["doctor", "villager"], { 0: 1 }, { bombs: [{ targetId: 1, explodeDay: 2 }], bombKills: 1 });
+  resolve(bomb);
+  assert.equal(bomb.players[1].alive, true);
+  assert.deepEqual([bomb.bombKills, bomb.doctorReport.cause], [1, "bomb"], "1キル済みから増えない");
+});
+
+test("罠：被害者が蘇生しても襲撃者は道連れのまま、襲撃者は診察しても蘇生しない", () => {
+  const roles = ["villager", "mimic", "trapper", "doctor"];
+  const saved = nightState(roles, { 1: 0, 2: 0, 3: 0 });
+  resolve(saved);
+  assert.deepEqual(saved.players.map((p) => p.alive), [true, false, true, true]);
+  const attacker = nightState(roles, { 1: 0, 2: 0, 3: 1 });
+  resolve(attacker);
+  assert.deepEqual(attacker.players.map((p) => p.alive), [false, false, true, true]);
+  assert.equal(attacker.doctorReport, null);
+});
+
+test("罠：護衛で襲撃が防がれた夜と爆発の夜は作動しない", () => {
+  const guarded = nightState(["villager", "mimic", "trapper", "guardian"], { 1: 0, 2: 0, 3: 0 });
+  resolve(guarded);
+  assert.equal(guarded.trapReport, null);
+  assert.ok(guarded.players.every((p) => p.alive));
+  const bombed = nightState(["villager", "bomber", "trapper"], { 2: 0 }, { bombs: [{ targetId: 0, explodeDay: 2 }] });
+  resolve(bombed);
+  assert.equal(bombed.trapReport, null);
+  assert.equal(bombed.players[1].alive, true);
+});
+
+test("妨害：トラッパーとドクターも止まり、バカのポリスは誰も止めない", () => {
+  const roles = ["villager", "mimic", "trapper", "doctor", "police"];
+  const trap = nightState(roles, { 1: 0, 2: 0, 4: 2 });
+  resolve(trap);
+  assert.equal(trap.trapReport, null);
+  const doctor = nightState(roles, { 1: 0, 3: 0, 4: 3 });
+  resolve(doctor);
+  assert.equal(doctor.players[0].alive, false);
+  const baka = nightState(["villager", "mimic", "guardian", { roleKey: "baka", fakeDisplayRoleKey: "police" }], { 1: 0, 2: 0, 3: 2 });
+  resolve(baka);
+  assert.equal(baka.players[0].alive, true, "護衛は妨害されていない");
+});
+
+test("バカの罠と診察は登録されるだけで効果がない", () => {
+  for (const display of ["trapper", "doctor"]) {
+    const state = nightState(["villager", "mimic", { roleKey: "baka", fakeDisplayRoleKey: display }], { 1: 0, 2: 0 });
+    resolve(state);
+    assert.deepEqual(state.players.map((p) => p.alive), [false, true, true], display);
+    assert.equal(state.nightHistory[0].actions.length, 2);
+  }
+});
+
+test("バカの見張り報告は捏造で、候補がいなければ「なし」になる", () => {
+  const baka = { roleKey: "baka", fakeDisplayRoleKey: "lookout" };
+  const run = (roles, random) => {
+    const state = nightState(roles, { 0: 1 });
+    return [resolve(state, { meId: 0, random }).logs.map((l) => l.message).join(), state.players[0].lastTarget];
+  };
+  const [fabricated, id] = run([baka, "villager", "villager"], () => 0.9);
+  assert.match(fabricated, new RegExp(`訪れた人：${Logic.PLAYER_NAMES[2]}$`), "誰も訪れていないのに名前が出る");
+  assert.equal(id, 2);
+  assert.match(run([baka, "villager", "villager"], () => 0.1)[0], /訪れた人：なし$/);
+  assert.match(run([baka, "villager"], () => 0.9)[0], /訪れた人：なし$/);
+});
+
+test("爆弾：当日には爆発せず、設置者が脱落しても翌夜に爆発し、脱落済みの相手では数えない", () => {
+  const planted = nightState(["villager", "bomber"], { 1: 0 }, { nightActionTypes: { 1: "plant" } });
+  resolve(planted);
+  assert.equal(planted.players[0].alive, true);
+  assert.deepEqual(planted.bombs, [{ targetId: 0, explodeDay: 3 }]);
+  planted.day = 3;
+  planted.nightActions = {};
+  planted.players[1].alive = false;
+  resolve(planted);
+  assert.equal(planted.players[0].deathCause, "爆発");
+  const dead = nightState([{ roleKey: "villager", alive: false }, "bomber"], {}, { bombs: [{ targetId: 0, explodeDay: 2 }] });
+  resolve(dead);
+  assert.deepEqual([dead.bombKills, dead.bombs.length], [0, 0]);
+});
+
+test("脱落者の行動と、脱落者への行動は解決されない", () => {
+  const state = nightState([{ roleKey: "mimic", alive: false }, "villager", { roleKey: "villager", alive: false }, "fakeGirl"], { 0: 1, 3: 2 });
+  resolve(state);
+  assert.equal(state.players[1].alive, true);
+  assert.equal(state.nightReport.type, "none");
+  assert.deepEqual(state.nightHistory[0].actions, []);
+});
+
+test("パス＆プレイの夜：人間の結果だけが個人ログになり、行動者の id が付く", () => {
+  const state = nightState(["apprenticeSeer", "apprenticeSeer", "villager"], { 0: 2, 1: 2 }, { mode: "pnp", humanPlayerIds: [0] });
+  const { logs } = resolve(state);
+  assert.deepEqual(logs.map((l) => [l.scope, l.actorId]), [["private", 0]]);
+});
+
+test("夜の計画：インポスター2人は襲撃1件と能力1件で、襲撃先に仲間を選ばない", () => {
+  for (let seed = 0; seed < 200; seed++) {
+    const state = nightState(["villager", "villager", "villager", "fakeGirl", "mimic"]);
+    const plan = Logic.planNightActions(state, state.players, { random: seededRandom(seed) });
+    const attackers = [3, 4].filter((id) => !plan.nightActionTypes[id]);
+    assert.equal(attackers.length, 1, `seed ${seed}`);
+    for (const id of [3, 4]) assert.ok(plan.nightActions[id] < 3, `seed ${seed}：対象は仲間以外`);
+    assert.equal(plan.loneFakeAbility, null);
+  }
+});
+
+test("夜の計画：hard の妨害は見抜いた占い師を優先し、全員に爆弾があれば重ねて設置する", () => {
+  const roles = ["villager", "guardian", "apprenticeSeer", "tracker", "fakeGirl"];
+  for (let seed = 0; seed < 50; seed++) {
+    const state = nightState(roles, {}, { fakeIntel: { 2: "apprenticeSeer" } });
+    const plan = Logic.planNightActions(state, state.players, { difficulty: "hard", random: seededRandom(seed) });
+    assert.deepEqual(plan.loneFakeAbility, { actorId: 4, type: "block", targetId: 2 });
+  }
+  const bombed = nightState(["villager", "villager", "bomber"], {}, {
+    bombs: [{ targetId: 0, explodeDay: 3 }, { targetId: 1, explodeDay: 3 }],
+  });
+  assert.ok([0, 1].includes(Logic.planNightActions(bombed, bombed.players, { random: () => 0 }).nightActions[2]));
+});
+
+// ---- 配役プリセット ----
+
+test("配役プリセット：300通りの配役で人数の内訳が必ず合う", () => {
+  const expected = { beginner: [1, 0], standard: [2, 0], chaos: [2, 1] };
+  for (const [id, [fakes, bombers]] of Object.entries(expected)) {
+    const settings = Logic.applyRolePreset(Logic.DEFAULT_SETTINGS, id);
+    for (let seed = 0; seed < 300; seed++) {
+      const roles = Logic.dealRoles(settings, seededRandom(seed)).map((d) => d.roleKey);
+      const count = (...keys) => roles.filter((r) => keys.includes(r)).length;
+      assert.equal(roles.length, 8);
+      assert.deepEqual([count("fakeGirl", "mimic"), count("bomber"), count("baka"), count("apprenticeSeer")], [fakes, bombers, 1, 1], `${id} seed ${seed}`);
+      assert.equal(new Set(roles).size, 8, `${id} seed ${seed}：役職の重複なし`);
+      assert.equal(Logic.checkWinCondition(roles, 0), null, "開始時点で決着しない");
+    }
+  }
+});
+
+test("配役プリセット：おまかせの抽選境界（インポスター 0.35・ボマー 0.5）", () => {
+  const settings = Logic.applyRolePreset(Logic.DEFAULT_SETTINGS, "random");
+  const deal = (fakeRoll, bomberRoll) => {
+    // 乱数の順番：人数 →（1人のときだけ役職）→ ボマー → 以降は seed。
+    const rolls = fakeRoll < 0.35 ? [fakeRoll, 0, bomberRoll] : [fakeRoll, bomberRoll];
+    const rest = seededRandom(1);
+    const roles = Logic.dealRoles(settings, () => (rolls.length ? rolls.shift() : rest())).map((d) => d.roleKey);
+    return [roles.filter((r) => ["fakeGirl", "mimic"].includes(r)).length, roles.includes("bomber")];
+  };
+  assert.deepEqual(deal(0.3499, 0.4999), [1, true]);
+  assert.deepEqual(deal(0.35, 0.5), [2, false]);
+});
+
+test("配役プリセット：全プリセット×全難易度を seed 固定で通し、決着と勝敗が矛盾しない", () => {
+  for (const { id } of Logic.ROLE_PRESETS) for (const difficulty of ["easy", "normal", "hard"]) {
+    const { FB, sandbox } = loadGame({ seedSettings: { ...Logic.applyRolePreset(Logic.DEFAULT_SETTINGS, id), sound: "off", difficulty } });
+    sandbox.Math = Object.create(Math);
+    sandbox.Math.random = seededRandom(42);
+    for (let i = 0; i < 10; i++) {
+      FB.setupGame();
+      const s = FB.state;
+      for (let step = 0; s.phase !== "end"; step++) {
+        assert.ok(step < 160, `${id}/${difficulty} #${i} が決着しない`);
+        const others = s.players.filter((p) => p.alive && p.id !== s.playerId);
+        s.selectedId = others[0].id;
+        if (s.phase === "night") FB.runNight();
+        else if (s.phase === "morning") FB.morningToDiscussion();
+        else if (s.phase === "discussion") FB.discussionToVote();
+        else FB.doVote();
+      }
+      const alive = s.players.filter((p) => p.alive).map((p) => FB.ROLES[p.roleKey].faction);
+      const count = (faction) => alive.filter((f) => f === faction).length;
+      if (s.winnerFaction === "イノセント") assert.equal(count("インポスター"), 0);
+      else if (s.winnerFaction === "インポスター") assert.ok(count("インポスター") >= Math.max(1, count("イノセント")));
+      else assert.equal(count("ニュートラル"), 1);
+    }
+  }
+});
+
+// ---- 遅延タイマー ----
+
+test("遅延タイマー：試合の途中や終了後に取り残されたコールバックが発火しても落ちない", () => {
+  // 実時間を待たずに再現する。タイマーを溜めておき、クリア済みのものも
+  // 含めて、報告が null に戻った次の試合の state のもとで全部発火させる。
+  const { FB, sandbox } = loadGame({ seedSettings: { ...BASE_SETTINGS, bomber: "on" } });
+  const callbacks = [];
+  sandbox.setTimeout = (fn) => callbacks.push(fn);
+  sandbox.clearTimeout = () => {};
+  sandbox.Math = Object.create(Math);
+  sandbox.Math.random = seededRandom(7);
+  let fired = 0;
+  for (let i = 0; i < 40; i++) {
+    FB.setupGame();
+    const s = FB.state;
+    while (s.phase !== "end") {
+      s.selectedId = s.players.find((p) => p.alive && p.id !== s.playerId).id;
+      if (s.phase === "night") FB.runNight();
+      else if (s.phase === "morning") FB.morningToDiscussion();
+      else if (s.phase === "discussion") FB.discussionToVote();
+      else FB.doVote();
+    }
+    // 報告だけが次の夜の初期値に戻った状態（キューは残っている）。
+    s.trapReport = null;
+    s.doctorReport = null;
+    s.nightReport = { type: "none", victimId: null };
+    for (let n = 0; callbacks.length && n < 2000; n++, fired++) callbacks.shift()();
+    callbacks.length = 0;
+  }
+  assert.ok(fired > 400, `発火したコールバック ${fired} 件`);
+});
+
+// ---- 勝率調整案5（2026-12-23）：初日襲撃なし・仲間投票・すり抜け率 ----
+
+test("planNightActions：インポスター2人の初日の夜は襲撃なし、能力と爆弾は通常どおり", () => {
+  const roles = ["fakeGirl", "mimic", "villager", "villager", "villager", "villager", "villager", "villager"];
+  for (let s = 0; s < 20; s++) {
+    const state = makePlanState(roles, { day: 1, playerId: 7, selectedId: 0 });
+    const r = Logic.planNightActions(state, planAlive(state), { difficulty: "normal", random: seededRandom(s) });
+    // 襲撃（種別なしの行動）はどちらのインポスターにも登録されない。
+    for (const id of [0, 1]) {
+      assert.ok(r.nightActions[id] === undefined || id in r.nightActionTypes,
+        `seed ${s}：初日は襲撃が登録されない（id ${id}）`);
+    }
+    // 襲撃担当でない側の能力（盗み見・妨害）は通常どおり1件だけ出る。
+    const abilities = [0, 1].filter(id => id in r.nightActionTypes);
+    assert.equal(abilities.length, 1, `seed ${s}：能力は1件`);
+    assert.ok(["spy", "block"].includes(r.nightActionTypes[abilities[0]]));
+    assert.equal(r.loneFakeAbility, null);
+  }
+  // 2日目からは襲撃が登録される。
+  const day2 = makePlanState(roles, { day: 2, playerId: 7, selectedId: 0 });
+  const r2 = Logic.planNightActions(day2, planAlive(day2), { difficulty: "normal", random: seededRandom(1) });
+  const attacker = [0, 1].find(id => r2.nightActions[id] !== undefined && !(id in r2.nightActionTypes));
+  assert.ok(attacker === 0 || attacker === 1, "2日目は襲撃担当がいる");
+  // インポスター1人なら初日でも襲撃できる。
+  const lone = makePlanState(
+    ["fakeGirl", "villager", "villager", "villager", "villager", "villager", "villager", "villager"],
+    { day: 1, playerId: 7, selectedId: 0 }
+  );
+  const rl = Logic.planNightActions(lone, planAlive(lone), { difficulty: "normal", random: seededRandom(1) });
+  assert.ok(rl.nightActions[0] >= 1 && rl.nightActions[0] <= 7, "単独インポスターは初日も襲撃する");
+  assert.ok(!(0 in rl.nightActionTypes), "単独の襲撃は種別なし");
+  // ボマーの爆弾設置は初日でも通常どおり。
+  const withBomber = makePlanState(
+    ["fakeGirl", "mimic", "bomber", "villager", "villager", "villager", "villager", "villager"],
+    { day: 1, playerId: 7, selectedId: 0 }
+  );
+  const rb = Logic.planNightActions(withBomber, planAlive(withBomber), { difficulty: "normal", random: seededRandom(1) });
+  assert.equal(rb.nightActionTypes[2], "plant", "初日でも爆弾は設置される");
+  for (const id of [0, 1]) {
+    assert.ok(rb.nightActions[id] === undefined || id in rb.nightActionTypes, "襲撃は登録されない");
+  }
+  // パス＆プレイの人間代表者が入力しても、初日は襲撃が登録されない。
+  const rep = makePlanState(roles, {
+    day: 1, mode: "pnp", humanPlayerIds: [0, 1], playerId: 0, selectedId: 4,
+    pnpNightInputs: { 0: 3, 1: 4 },
+  });
+  const rr = Logic.planNightActions(rep, planAlive(rep), { difficulty: "normal", random: seededRandom(1) });
+  assert.equal(rr.nightActions[0], undefined, "代表者の襲撃入力は初日は無効");
+  assert.equal(rr.nightActionTypes[1], "spy", "非代表者の盗み見は通常どおり");
+  assert.equal(rr.nightActions[1], 4);
+});
+
+test("cpuVotePick：仲間への投票回避は hard のみで、easy / normal は疑念次第で仲間にも投票する", () => {
+  const players = ["fakeGirl", "mimic", "villager"].map((roleKey, id) => ({
+    roleKey, id, suspicion: id === 1 ? 10 : 0,
+  }));
+  // 疑念が最も高いのは仲間（mimic）。hard だけが回避して村人に投票する。
+  assert.equal(Logic.cpuVotePick(players[0], players, "hard", () => 0).id, 2);
+  assert.equal(Logic.cpuVotePick(players[0], players, "normal", () => 0).id, 1);
+  assert.equal(Logic.cpuVotePick(players[0], players, "easy", () => 0).id, 1);
+});
+
+test("resolveNightActions：なりすましの判定すり抜けは20%（境界含む）", () => {
+  const investigate = (rnd) => {
+    const state = nightState(
+      ["apprenticeSeer", "mimic", "villager", "villager", "villager", "villager", "villager", "villager"],
+      { 0: 1 },
+      { lastInvestigation: {} }
+    );
+    Logic.resolveNightActions(state, state.players.filter(p => p.alive), { meId: -1, random: rnd });
+    return state.lastInvestigation[0].result;
+  };
+  assert.equal(investigate(() => 0.19), "イノセント", "20%未満はすり抜ける");
+  assert.equal(investigate(() => 0.2), "インポスター", "ちょうど20%はすり抜けない");
+  assert.equal(investigate(() => 0.5), "インポスター", "旧65%ではすり抜けていた値でも見抜く");
 });
