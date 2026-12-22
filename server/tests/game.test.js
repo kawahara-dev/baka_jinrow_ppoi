@@ -314,6 +314,9 @@ test("resolveNight：インポスター人間の入力が襲撃先になる", ()
     (p) => p.alive && p.id !== impSeat.id && !["fakeGirl", "mimic"].includes(p.roleKey)
   );
   assert.ok(victim, "a living non-impostor victim is expected");
+  // 勝率調整案5（2026-12-23）：インポスター2人の初日の夜は襲撃できない
+  // ため、襲撃入力の検証は2日目の夜で行う。
+  game.day = 2;
   assert.equal(submitNightAction(game, impSeat.id, victim.id), null);
   const result = resolveNight(game, seededRandom(77));
   assert.ok(result);
@@ -376,6 +379,9 @@ test("resolveNight：診察で蘇生した夜は doctorReport に被害者と原
     const game = gameWithFixedRoles(
       ["villager", "villager", "doctor", "fakeGirl", "mimic", "guardian", "tracker", "villager"]
     );
+    // 勝率調整案5（2026-12-23）：インポスター2人の初日の夜は襲撃がなく
+    // 蘇生も起きないため、2日目の夜で探す。
+    game.day = 2;
     const result = resolveNight(game, seededRandom(seed));
     if (result && result.doctorReport) found = { game, result };
   }
