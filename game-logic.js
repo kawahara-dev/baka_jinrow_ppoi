@@ -1942,6 +1942,39 @@
     }
     return out;
   }
+  // 配役プリセット（デザインレビューC3）：fakeCount と bomber の組を
+  // ワンタップで切り替える推奨設定。保存形式は変えず、組そのものを
+  // 既存キーに書く。note の有利不利は自動プレイの勝率計測に基づく
+  // （2026-12-22、各500試合：はじめてはイノセント約63%、スタンダード／
+  // カオスは約26%、おまかせは約39%）。
+  const ROLE_PRESETS = [
+    { id: "beginner", label: "はじめて", fakeCount: "1", bomber: "off", note: "インポスター1人・ボマーなし（イノセント有利）" },
+    { id: "standard", label: "スタンダード", fakeCount: "2", bomber: "off", note: "インポスター2人・ボマーなし（インポスター有利）" },
+    { id: "chaos", label: "カオス", fakeCount: "2", bomber: "on", note: "インポスター2人＋ボマーあり" },
+    { id: "random", label: "おまかせ", fakeCount: "random", bomber: "random", note: "人数もボマーもランダム" },
+  ];
+
+  function applyRolePreset(settings, presetId) {
+    if (!settings || typeof settings !== "object" || Array.isArray(settings)) return {};
+    const preset = ROLE_PRESETS.find(p => p.id === presetId);
+    return preset ? { ...settings, fakeCount: preset.fakeCount, bomber: preset.bomber } : { ...settings };
+  }
+
+  function detectRolePreset(settings) {
+    if (!settings || typeof settings !== "object" || Array.isArray(settings)) return null;
+    return ROLE_PRESETS.find(p => p.fakeCount === settings.fakeCount && p.bomber === settings.bomber)?.id ?? null;
+  }
+
+  function buildRolePresetsView(settings) {
+    const activeId = detectRolePreset(settings);
+    return {
+      activeId,
+      presets: ROLE_PRESETS.map(({ id, label, note }) => ({
+        id, label, note, active: id === activeId, ariaPressed: String(id === activeId),
+      })),
+    };
+  }
+
   // paintSettings が画面に反映する表示データ。segments は各 .seg の
   // { key, values }（ブラウザ側は DOM から集める）。各ボタンの選択状態
   // と aria-pressed、参加人数・議論タイマーの行の表示有無を返す。
@@ -2021,6 +2054,7 @@
       const badgeHtml = badges.length ? ` <span class="online-player-badge">${badges.join("・")}</span>` : "";
       return `<li class="lobby-roster-item"><span class="lobby-roster-icon">${p.icon || ""}</span><span class="lobby-roster-name">${p.name || ""}</span>${badgeHtml}</li>`;
     }).join("");
+    const roles = buildRolePresetsView(normalized);
     const segments = ONLINE_SETTINGS_KEYS.map(key => ({
       key,
       label: ONLINE_SETTINGS_LABELS[key].label,
@@ -2042,6 +2076,10 @@
       playersHtml,
       playerCount: list.length,
       segments,
+      presets: {
+        activeId: roles.activeId,
+        presets: roles.presets.map(p => ({ ...p, disabled: !host || started })),
+      },
       settingsDisabled: !host || started,
       settingsNote: host ? "設定はホストだけが変更できます（全員に同期されます）。" : "設定はホストだけが変更できます。",
       startDisabled,
@@ -2695,6 +2733,10 @@
     buildDrawView,
     DEFAULT_SETTINGS,
     normalizeSettings,
+    ROLE_PRESETS,
+    applyRolePreset,
+    detectRolePreset,
+    buildRolePresetsView,
     buildSettingsView,
     DEFAULT_ROOM_SETTINGS,
     normalizeRoomSettings,

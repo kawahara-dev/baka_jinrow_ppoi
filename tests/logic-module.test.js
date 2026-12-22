@@ -4714,3 +4714,40 @@ test("buildNightHistoryView：日ごとにバカの表示役職・妨害・追�
   ] }]);
   assert.match(html, /🌙 夜行動の答え合わせ.*1日目の夜.*&lt;ミオ&gt;（バカ（表示：守り手））→ ルナ&amp;を守った（妨害されて不成立）.*2日目の夜.*盗み見た（追加能力）/);
 });
+
+test("配役プリセットの順序・許容値・適用・判定と表示", () => {
+  assert.deepEqual(Logic.ROLE_PRESETS.map(p => [p.id, p.label, p.fakeCount, p.bomber]), [
+    ["beginner", "はじめて", "1", "off"],
+    ["standard", "スタンダード", "2", "off"],
+    ["chaos", "カオス", "2", "on"],
+    ["random", "おまかせ", "random", "random"],
+  ]);
+  const input = Object.freeze({ ...Logic.DEFAULT_SETTINGS, difficulty: "hard", fakeCount: "1", bomber: "on" });
+  for (const { id, fakeCount, bomber } of Logic.ROLE_PRESETS) {
+    const settings = Logic.applyRolePreset(input, id);
+    assert.deepEqual(settings, { ...input, fakeCount, bomber });
+    assert.deepEqual(Logic.normalizeSettings(settings), settings);
+    assert.equal(Logic.detectRolePreset(settings), id);
+    const view = Logic.buildRolePresetsView(settings);
+    assert.equal(view.activeId, id);
+    assert.deepEqual(view.presets.filter(p => p.active).map(p => p.id), [id]);
+    for (const p of view.presets) assert.equal(p.ariaPressed, String(p.active));
+  }
+  const copy = Logic.applyRolePreset(input, "unknown");
+  assert.notEqual(copy, input);
+  assert.deepEqual(copy, input);
+  for (const bad of [null, "bad", 1]) assert.deepEqual(Logic.applyRolePreset(bad, "chaos"), {});
+  for (const custom of [input, { fakeCount: "2", bomber: "random" }, { fakeCount: 1, bomber: "off" }, {}, null]) {
+    assert.equal(Logic.detectRolePreset(custom), null);
+    assert.ok(Logic.buildRolePresetsView(custom).presets.every(p => !p.active && p.ariaPressed === "false"));
+  }
+});
+
+test("オンライン配役プリセットは開始前のホストだけが変更できる", () => {
+  for (const [isHost, gameStarted, disabled] of [[true, false, false], [false, false, true], [true, true, true]]) {
+    const { presets } = Logic.buildOnlineLobbyView({ isHost, gameStarted, settings: { fakeCount: "2", bomber: "off" } });
+    assert.equal(presets.activeId, "standard");
+    assert.equal(presets.presets.length, 4);
+    assert.ok(presets.presets.every(p => p.disabled === disabled));
+  }
+});

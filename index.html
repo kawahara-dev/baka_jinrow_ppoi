@@ -763,6 +763,8 @@
       font-weight: 800; font-size: 0.9rem; color: var(--muted); cursor: pointer; min-height: 38px; }
     .online-seg button.active { background: linear-gradient(90deg, var(--accent), var(--accent2)); color: #fff;
       box-shadow: 0 4px 12px rgba(122, 95, 208, 0.35); }
+    .settings-row .role-presets { flex-wrap: wrap; justify-content: center; max-width: 100%; border-radius: 24px; }
+    .preset-note { flex-basis: 100%; text-align: center; color: var(--muted); }
     .online-seg button:disabled { opacity: 0.45; cursor: default; }
     /* オンライン議論パネル：定型文ボタン・自由入力・議論を終えるボタン。
        試合画面のカード下に出し、ソロ／パス＆プレイでは使わない。 */
@@ -1047,6 +1049,11 @@
     <div class="lobby">
     <div class="settings-panel" role="group" aria-label="ゲーム設定">
       <div class="settings-row">
+        <span class="settings-label">配役プリセット</span>
+        <div class="seg role-presets" id="rolePresets" role="group" aria-label="配役プリセット"></div>
+        <small class="preset-note" id="rolePresetNote" aria-live="polite"></small>
+      </div>
+      <div class="settings-row">
         <span class="settings-label">インポスター人数</span>
         <div class="seg" data-setting="fakeCount" role="group" aria-label="インポスター人数">
           <button type="button" data-value="random">ランダム</button>
@@ -1324,7 +1331,7 @@
   // 試合ロジックの共有モジュール（game-logic.js）から、DOM を使わない純粋な
   // データと関数を受け取る。フェーズ0：オンライン対戦のため Node でも
   // ブラウザでも動く形に切り出している。
-  const { SOLO_TALK_LIMIT_PER_DAY, applyCannedTalk, buildSoloDiscussView, ROLES, PHASE_META, PLAYER_NAMES, PLAYER_ICONS, ICON_SLUGS, CHAR_TALK, charTalkPool, pickTalkLine, CLUMSY_SEER_RATE, rand, dealRoles, resolveVoteTally, buildVoteDistribution, formatVoteDistribution, buildNightHistoryView, checkWinCondition, getEffectiveRoleKey, getPublicRoleKey, migrateFactionWins, formatActionLog, resolveNightActions: resolveNightActionsLogic, clearPrivateSuspicionFor, decaySuspicion, cpuVotePick: cpuVotePickLogic, planNightActions: planNightActionsLogic, planDiscussionTalks: planDiscussionTalksLogic, buildHighlights: buildHighlightsLogic, buildResultHighlightsView: buildResultHighlightsViewLogic, applySoloStats: applySoloStatsLogic, applyPnpStats: applyPnpStatsLogic, buildStatsView: buildStatsViewLogic, buildResultSummary: buildResultSummaryLogic, buildResultRowsView: buildResultRowsViewLogic, getPhaseHint: getPhaseHintLogic, getFakeAlliesText: getFakeAlliesTextLogic, roleHtmlFor: roleHtmlForLogic, buildRoleCardView: buildRoleCardViewLogic, buildCardsView: buildCardsViewLogic, buildRoleInfoView: buildRoleInfoViewLogic, buildRoleGuideView: buildRoleGuideViewLogic, buildParadeView: buildParadeViewLogic, buildLobbyRosterView: buildLobbyRosterViewLogic, buildDiscussTimerView: buildDiscussTimerViewLogic, buildPnpCoverView: buildPnpCoverViewLogic, buildPnpRoleView: buildPnpRoleViewLogic, buildPnpNightResultView: buildPnpNightResultViewLogic, buildPnpNightActionView: buildPnpNightActionViewLogic, buildPnpTurnBannerText: buildPnpTurnBannerTextLogic, buildStageView: buildStageViewLogic, canUseMouse, nextPnpMouse, needsNightTarget, buildDrawView: buildDrawViewLogic, normalizeSettings: normalizeSettingsLogic, buildSettingsView: buildSettingsViewLogic, normalizeRoomSettings: normalizeRoomSettingsLogic, isOnlineAvailable: isOnlineAvailableLogic, buildOnlineLobbyView: buildOnlineLobbyViewLogic, buildOnlineGameView: buildOnlineGameViewLogic, buildOnlineDiscussView: buildOnlineDiscussViewLogic, ineligibleTargetIds, LOG_FOLD_DEFAULT, initialActiveLogTab, buildLogTabsView, normalizeLogFold: normalizeLogFoldLogic, buildLogFoldView: buildLogFoldViewLogic, withLogFolded: withLogFoldedLogic, buildAchievementsView: buildAchievementsViewLogic, buildAchievementsChipsView: buildAchievementsChipsViewLogic, buildCutinItem: buildCutinItemLogic, buildCutinFaceHtml: buildCutinFaceHtmlLogic, buildCutinView: buildCutinViewLogic, cutinSfxFor: cutinSfxForLogic, SPEECH_BUBBLE_MS, buildSpeechBubbleItem: buildSpeechBubbleItemLogic, buildSpeechBubbleView: buildSpeechBubbleViewLogic, pickNextSpeechBubble: pickNextSpeechBubbleLogic, buildShakeView: buildShakeViewLogic, buildConfettiView: buildConfettiViewLogic, CONFETTI_REMOVE_MS, buildStageBounceView: buildStageBounceViewLogic, buildStageEventMotionView: buildStageEventMotionViewLogic, buildGhostWalkerView: buildGhostWalkerViewLogic, buildStageFlashView: buildStageFlashViewLogic, OWN_ACTION_FAMILIES, buildOwnActionMotionView: buildOwnActionMotionViewLogic, buildNightCutinsView: buildNightCutinsViewLogic, buildOnlineNightCutinsView: buildOnlineNightCutinsViewLogic, buildRevealMouseView: buildRevealMouseViewLogic } = globalThis.FakeBloomLogic;
+  const { SOLO_TALK_LIMIT_PER_DAY, applyCannedTalk, buildSoloDiscussView, ROLES, PHASE_META, PLAYER_NAMES, PLAYER_ICONS, ICON_SLUGS, CHAR_TALK, charTalkPool, pickTalkLine, CLUMSY_SEER_RATE, rand, dealRoles, resolveVoteTally, buildVoteDistribution, formatVoteDistribution, buildNightHistoryView, checkWinCondition, getEffectiveRoleKey, getPublicRoleKey, migrateFactionWins, formatActionLog, resolveNightActions: resolveNightActionsLogic, clearPrivateSuspicionFor, decaySuspicion, cpuVotePick: cpuVotePickLogic, planNightActions: planNightActionsLogic, planDiscussionTalks: planDiscussionTalksLogic, buildHighlights: buildHighlightsLogic, buildResultHighlightsView: buildResultHighlightsViewLogic, applySoloStats: applySoloStatsLogic, applyPnpStats: applyPnpStatsLogic, buildStatsView: buildStatsViewLogic, buildResultSummary: buildResultSummaryLogic, buildResultRowsView: buildResultRowsViewLogic, getPhaseHint: getPhaseHintLogic, getFakeAlliesText: getFakeAlliesTextLogic, roleHtmlFor: roleHtmlForLogic, buildRoleCardView: buildRoleCardViewLogic, buildCardsView: buildCardsViewLogic, buildRoleInfoView: buildRoleInfoViewLogic, buildRoleGuideView: buildRoleGuideViewLogic, buildParadeView: buildParadeViewLogic, buildLobbyRosterView: buildLobbyRosterViewLogic, buildDiscussTimerView: buildDiscussTimerViewLogic, buildPnpCoverView: buildPnpCoverViewLogic, buildPnpRoleView: buildPnpRoleViewLogic, buildPnpNightResultView: buildPnpNightResultViewLogic, buildPnpNightActionView: buildPnpNightActionViewLogic, buildPnpTurnBannerText: buildPnpTurnBannerTextLogic, buildStageView: buildStageViewLogic, canUseMouse, nextPnpMouse, needsNightTarget, buildDrawView: buildDrawViewLogic, normalizeSettings: normalizeSettingsLogic, buildSettingsView: buildSettingsViewLogic, applyRolePreset, buildRolePresetsView, normalizeRoomSettings: normalizeRoomSettingsLogic, isOnlineAvailable: isOnlineAvailableLogic, buildOnlineLobbyView: buildOnlineLobbyViewLogic, buildOnlineGameView: buildOnlineGameViewLogic, buildOnlineDiscussView: buildOnlineDiscussViewLogic, ineligibleTargetIds, LOG_FOLD_DEFAULT, initialActiveLogTab, buildLogTabsView, normalizeLogFold: normalizeLogFoldLogic, buildLogFoldView: buildLogFoldViewLogic, withLogFolded: withLogFoldedLogic, buildAchievementsView: buildAchievementsViewLogic, buildAchievementsChipsView: buildAchievementsChipsViewLogic, buildCutinItem: buildCutinItemLogic, buildCutinFaceHtml: buildCutinFaceHtmlLogic, buildCutinView: buildCutinViewLogic, cutinSfxFor: cutinSfxForLogic, SPEECH_BUBBLE_MS, buildSpeechBubbleItem: buildSpeechBubbleItemLogic, buildSpeechBubbleView: buildSpeechBubbleViewLogic, pickNextSpeechBubble: pickNextSpeechBubbleLogic, buildShakeView: buildShakeViewLogic, buildConfettiView: buildConfettiViewLogic, CONFETTI_REMOVE_MS, buildStageBounceView: buildStageBounceViewLogic, buildStageEventMotionView: buildStageEventMotionViewLogic, buildGhostWalkerView: buildGhostWalkerViewLogic, buildStageFlashView: buildStageFlashViewLogic, OWN_ACTION_FAMILIES, buildOwnActionMotionView: buildOwnActionMotionViewLogic, buildNightCutinsView: buildNightCutinsViewLogic, buildOnlineNightCutinsView: buildOnlineNightCutinsViewLogic, buildRevealMouseView: buildRevealMouseViewLogic } = globalThis.FakeBloomLogic;
 
   const ICON_IMGS = {}; // filled by loadIcons() from icons/<slug>.b64
 
@@ -3069,10 +3076,35 @@
       if (typeof localStorage !== "undefined") localStorage.setItem(SETTINGS_KEY, JSON.stringify(gameSettings));
     } catch { /* storage unavailable: settings just won't persist */ }
   }
+  function presetNote(view) {
+    return view.presets.find(p => p.active)?.note ?? "カスタム設定";
+  }
+
   function paintSettings() {
+    const roles = buildRolePresetsView(gameSettings);
+    const group = document.getElementById("rolePresets");
+    roles.presets.forEach((preset, i) => {
+      let button = group.children[i];
+      if (!button) {
+        button = document.createElement("button");
+        button.type = "button";
+        button.dataset.preset = preset.id;
+        button.textContent = preset.label;
+        button.addEventListener("click", () => {
+          Object.assign(gameSettings, applyRolePreset(gameSettings, preset.id));
+          saveSettings();
+          paintSettings();
+        });
+        group.appendChild(button);
+      }
+      button.classList.toggle("active", preset.active);
+      button.setAttribute("aria-pressed", preset.ariaPressed);
+    });
+    document.getElementById("rolePresetNote").textContent = presetNote(roles);
+
     // 表示データは共有モジュール（buildSettingsViewLogic）が作り、
     // ここでは DOM への代入だけを行う。
-    const segs = [...document.querySelectorAll(".seg")];
+    const segs = [...document.querySelectorAll(".seg")].filter(seg => seg.dataset.setting);
     const view = buildSettingsViewLogic(gameSettings, segs.map(seg => ({
       key: seg.dataset.setting,
       values: [...seg.querySelectorAll("button")].map(b => b.dataset.value),
@@ -3093,7 +3125,7 @@
     const discussTimerRow = document.getElementById("discussTimerRow");
     if (discussTimerRow) discussTimerRow.classList.toggle("hidden", view.discussTimerHidden);
   }
-  document.querySelectorAll(".seg button").forEach(b => {
+  document.querySelectorAll(".seg[data-setting] button").forEach(b => {
     b.addEventListener("click", () => {
       const key = b.parentElement?.dataset?.setting;
       if (!key) return;
@@ -3240,7 +3272,15 @@
     if (list) list.innerHTML = view.playersHtml;
     const panel = el("onlineSettingsPanel");
     if (panel) {
-      panel.innerHTML = view.segments.map(seg =>
+      const roles = view.presets;
+      panel.innerHTML =
+        `<div class="settings-row"><span class="settings-label">配役プリセット</span>` +
+        `<div class="online-seg role-presets" role="group" aria-label="配役プリセット">` +
+        roles.presets.map(p =>
+          `<button type="button" data-preset="${p.id}"${p.active ? ' class="active"' : ""}${p.disabled ? " disabled" : ""} aria-pressed="${p.ariaPressed}">${p.label}</button>`
+        ).join("") +
+        `</div><small class="preset-note">${presetNote(roles)}</small></div>` +
+        view.segments.map(seg =>
         `<div class="settings-row"><span class="settings-label">${seg.label}</span>` +
         `<div class="online-seg" data-setting="${seg.key}" role="group" aria-label="${seg.label}">` +
         seg.buttons.map(b =>
@@ -3975,8 +4015,13 @@
   // ロビーの設定変更は委譲で受ける（設定パネルは roomUpdate のたびに
   // 描き直すため）。ホスト以外・試合開始後はボタンが無効なので届かない。
   el("onlineSettingsPanel").addEventListener("click", (event) => {
-    const btn = event.target && event.target.closest ? event.target.closest("button[data-value]") : null;
+    const btn = event.target && event.target.closest ? event.target.closest("button[data-value], button[data-preset]") : null;
     if (!btn || btn.disabled) return;
+    if (btn.dataset.preset) {
+      const settings = applyRolePreset({}, btn.dataset.preset);
+      if (settings.fakeCount) sendOnline({ type: "setSettings", settings });
+      return;
+    }
     const seg = btn.parentElement;
     const key = seg && seg.dataset ? seg.dataset.setting : null;
     if (!key) return;
