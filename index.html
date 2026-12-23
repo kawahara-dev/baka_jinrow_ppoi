@@ -1577,7 +1577,7 @@
     // 代表者の入力は済んでいる。念のため未入力なら従来の相談画面にする。
     const repInput = state.pnpNightInputs?.[rep?.id];
     const repTarget = repInput !== undefined ? state.players[repInput] : null;
-    const view = buildPnpNightActionViewLogic(player, { rep, repTarget, isLast: state.pnpNightIndex + 1 >= state.pnpNightQueue.length });
+    const view = buildPnpNightActionViewLogic(player, { rep, repTarget, isLast: state.pnpNightIndex + 1 >= state.pnpNightQueue.length, day: state.day });
     if (view) {
       state.pnpStep = view.step;
       el("pnpCover").classList.add("hidden");
@@ -1750,13 +1750,13 @@
   // フェーズヒントは共有モジュールで生成する。role 引数は従来の呼び出し
   // 互換のために残す（夜のヒントは state の現在プレイヤーから決まる）。
   function getPhaseHint(role) {
-    return getPhaseHintLogic(state.phase, state.players[state.playerId]);
+    return getPhaseHintLogic(state.phase, state.players[state.playerId], { day: state.day });
   }
 
   // ゲーム画面の役職カードは共有モジュールで表示データを生成し、
   // ブラウザ側は要素への代入だけをする。
   function updateInGameRoleCard() {
-    const view = buildRoleCardViewLogic(state.players, state.playerId, { phase: state.phase, mode: state.mode, humanPlayerIds: state.humanPlayerIds });
+    const view = buildRoleCardViewLogic(state.players, state.playerId, { phase: state.phase, day: state.day, mode: state.mode, humanPlayerIds: state.humanPlayerIds });
     if (!view) return;
     el("roleCardIcon").innerHTML = view.iconButtonHtml;
     el("roleCardName").textContent = view.roleName;

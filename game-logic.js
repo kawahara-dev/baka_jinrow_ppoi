@@ -1447,10 +1447,20 @@
   // ---- フェーズヒントの生成 ----
   // 役職カードとパス＆プレイの手番バナーに出す、そのフェーズでの行動の指針。
   // 夜は自分の表示役職（バカは表示役職）の nightActionHint、それ以外は
-  // フェーズごとの固定文言。ヒントの決定に state は使わない。
-  function getPhaseHint(phase, me) {
+  // フェーズごとの固定文言。ヒントの決定に state は使わず、日数は
+  // opts.day で受け取る（省略時は従来どおり）。
+  // 初日の夜に表示役職がインポスターのときは、2人陣営だと襲撃できない
+  // ルール（勝率調整案5、2026-12-23）を条件付きで添える。実際の陣営人数
+  // では出し分けない：バカがインポスター表示のときに人数や実役職が
+  // 漏れないようにするため（仲間がいる本人は条件に当てはまると分かる）。
+  function getPhaseHint(phase, me, opts) {
     if (phase === "night") {
-      return ROLES[getEffectiveRoleKey(me)].nightActionHint;
+      const role = ROLES[getEffectiveRoleKey(me)];
+      if (opts && opts.day === 1 && role.faction === "インポスター") {
+        return role.nightActionHint
+          + " ただし初日の夜は、インポスターが2人いると襲撃できないよ（襲撃担当ではない方が妨害／盗み見を使う）。";
+      }
+      return role.nightActionHint;
     }
     if (phase === "morning") return "朝の報告を整理して、発言方針を決めよう。";
     if (phase === "vote") return "ログと投票履歴から、いちばん矛盾が大きい相手に投票しよ。";
@@ -1664,12 +1674,23 @@
   // 対象を選ぶ）。repTarget がない合意分岐は従来通り「相談」側になる。
   // バカは実役職の陣営で判定するため、表示役職がインポスターでも合意・相談
   // にはならない。返すのは表示データだけで、DOM には触らない純粋関数。
-  function buildPnpNightActionView(player, { rep, repTarget, isLast } = {}) {
+  // 初日（day === 1）は代表者と非代表者がそろっている時点でインポスター
+  // 2人陣営が確定し、襲撃は実行されない（勝率調整案5、2026-12-23）ため、
+  // 合意・相談の文言を「襲撃なし＋能力入力へ」に切り替える。
+  function buildPnpNightActionView(player, { rep, repTarget, isLast, day } = {}) {
     if (!player) return null;
     const effectiveKey = getEffectiveRoleKey(player);
     const role = ROLES[effectiveKey];
     const confirmLabel = isLast ? "確認した（夜行動を終える）" : "確認した（次の人へ）";
     if (ROLES[player.roleKey].faction === "インポスター" && rep && rep.id !== player.id) {
+      if (day === 1) {
+        return {
+          step: "nightFakeAgree",
+          title: "夜行動",
+          html: `<strong>${player.name}（${role.name}）</strong><br>初日の夜は、インポスターが2人いるため襲撃できないよ。<br>あなたの能力（${effectiveKey === "mimic" ? "盗み見" : "妨害"}）の対象を選んでね。`,
+          confirmBtnText: "わかった（能力入力へ）",
+        };
+      }
       if (repTarget) {
         return {
           step: "nightFakeAgree",
@@ -1743,7 +1764,7 @@
       roleName: role.name,
       iconButtonHtml: roleIconButtonHtml(roleKey),
       faction: role.faction,
-      phaseHint: getPhaseHint(opts && opts.phase, me),
+      phaseHint: getPhaseHint(opts && opts.phase, me, { day: opts && opts.day }),
       riskNote: role.riskNote,
       alliesText: getFakeAlliesText(players, me, opts),
     };
@@ -2126,7 +2147,7 @@
         publicRoleKey: p.publicRoleKey || null, deathCause: null, deathDay: null,
       };
     });
-    const roleCard = buildRoleCardView(players, me.id, { phase });
+    const roleCard = buildRoleCardView(players, me.id, { phase, day: view.day });
     if (roleCard) {
       // インポスター仲間はサーバーが送る名前だけが正しい（CPU 席の
       // 実役職は view に出ないため、共有の計算では「なし」になる）。

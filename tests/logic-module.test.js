@@ -1600,6 +1600,32 @@ test("getPhaseHint：夜のバカは表示役職のヒントで「バカ」「�
   assert.equal(Logic.getPhaseHint("night", { roleKey: "baka", fakeDisplayRoleKey: null }), Logic.ROLES.villager.nightActionHint);
 });
 
+test("getPhaseHint：初日の夜のインポスター表示には襲撃できない条件が付き、2日目・他陣営・日数省略では付かない", () => {
+  for (const roleKey of ["fakeGirl", "mimic"]) {
+    const hint = Logic.getPhaseHint("night", { roleKey }, { day: 1 });
+    assert.ok(hint.startsWith(Logic.ROLES[roleKey].nightActionHint), "元のヒントが先頭に残る");
+    assert.match(hint, /初日の夜は、インポスターが2人いると襲撃できない/);
+    assert.equal(Logic.getPhaseHint("night", { roleKey }, { day: 2 }), Logic.ROLES[roleKey].nightActionHint);
+    assert.equal(Logic.getPhaseHint("night", { roleKey }), Logic.ROLES[roleKey].nightActionHint);
+  }
+  // イノセント表示には付かない。
+  assert.equal(
+    Logic.getPhaseHint("night", { roleKey: "apprenticeSeer" }, { day: 1 }),
+    Logic.ROLES.apprenticeSeer.nightActionHint
+  );
+  // バカがインポスター表示のときも同じ条件付き文言（人数や実役職は漏れない）。
+  const bakaHint = Logic.getPhaseHint("night", { roleKey: "baka", fakeDisplayRoleKey: "mimic" }, { day: 1 });
+  assert.equal(bakaHint, Logic.getPhaseHint("night", { roleKey: "mimic" }, { day: 1 }));
+  assert.ok(!bakaHint.includes("バカ"));
+  // 役職カード経由でも day が渡る。
+  const players = [{ id: 0, name: "ルナ", roleKey: "fakeGirl" }];
+  assert.match(Logic.buildRoleCardView(players, 0, { phase: "night", day: 1 }).phaseHint, /襲撃できない/);
+  assert.equal(
+    Logic.buildRoleCardView(players, 0, { phase: "night", day: 2 }).phaseHint,
+    Logic.ROLES.fakeGirl.nightActionHint
+  );
+});
+
 test("ブラウザ側の getPhaseHint は共有モジュールと同一のヒントを返す", () => {
   const { FB, elements } = loadGame({ seedSettings: BASE_SETTINGS });
   FB.setupGame();
@@ -1607,18 +1633,18 @@ test("ブラウザ側の getPhaseHint は共有モジュールと同一のヒン
   const me = s.players[s.playerId];
   for (const phase of ["night", "morning", "discussion", "vote", "end"]) {
     s.phase = phase;
-    assert.equal(FB.getPhaseHint(FB.ROLES[me.roleKey]), Logic.getPhaseHint(phase, me), `${phase} のヒントが一致`);
+    assert.equal(FB.getPhaseHint(FB.ROLES[me.roleKey]), Logic.getPhaseHint(phase, me, { day: s.day }), `${phase} のヒントが一致`);
     assert.equal(FB.getPhaseHintLogic(phase, me), Logic.getPhaseHint(phase, me), `ハーネス経由のモジュール関数とも一致（${phase}）`);
   }
   // バカ表示のときも夜ヒントは表示役職のもの。
   me.roleKey = "baka";
   me.fakeDisplayRoleKey = "apprenticeSeer";
   s.phase = "night";
-  assert.equal(FB.getPhaseHint(FB.ROLES.baka), Logic.getPhaseHint("night", me));
+  assert.equal(FB.getPhaseHint(FB.ROLES.baka), Logic.getPhaseHint("night", me, { day: s.day }));
   assert.match(FB.getPhaseHint(FB.ROLES.baka), /調査/);
   // 役職カードのヒント表示もモジュール通り。
   FB.updateInGameRoleCard();
-  assert.equal(elements.get("roleCardPhaseHint").textContent, Logic.getPhaseHint("night", me));
+  assert.equal(elements.get("roleCardPhaseHint").textContent, Logic.getPhaseHint("night", me, { day: s.day }));
 });
 
 test("getFakeAlliesText：インポスター以外・player なしは空文字、仲間なしは「なし」", () => {
@@ -1796,7 +1822,7 @@ test("ブラウザ側の updateInGameRoleCard は共有モジュールの buildR
   const { FB, elements } = loadGame({ seedSettings: BASE_SETTINGS });
   FB.setupGame();
   const s = FB.state;
-  const opts = { phase: s.phase, mode: s.mode, humanPlayerIds: s.humanPlayerIds };
+  const opts = { phase: s.phase, day: s.day, mode: s.mode, humanPlayerIds: s.humanPlayerIds };
   const checkCard = (playerId) => {
     const view = Logic.buildRoleCardView(s.players, playerId, opts);
     assert.ok(view, `表示データがある (playerId=${playerId})`);
@@ -3180,6 +3206,25 @@ test("buildPnpNightActionView：合意・相談・能力なしの3通りと能�
     html: "<strong>ミオ（なりすまし）</strong><br>インポスターの仲間（ユイ）が今夜の襲撃先に <strong>カノン</strong> を選びました。<br>この襲撃先で合意しますか？",
     confirmBtnText: "合意する（能力入力へ）",
   });
+  // 初日は2人陣営確定で襲撃なし：代表者の入力があっても合意ではなく能力案内。
+  const firstNight = Logic.buildPnpNightActionView(mimic, { rep, repTarget: target, isLast: false, day: 1 });
+  assert.equal(firstNight.step, "nightFakeAgree");
+  assert.equal(firstNight.confirmBtnText, "わかった（能力入力へ）");
+  assert.match(firstNight.html, /初日の夜は、インポスターが2人いるため襲撃できない/);
+  assert.match(firstNight.html, /盗み見/);
+  assert.ok(!firstNight.html.includes("カノン"), "実行されない襲撃先は出さない");
+  // 代表者の入力なしでも初日は同じ能力案内（相談画面にならない）。
+  assert.equal(
+    Logic.buildPnpNightActionView(mimic, { rep, repTarget: null, isLast: false, day: 1 }).confirmBtnText,
+    "わかった（能力入力へ）"
+  );
+  // フェイクガール非代表者は妨害の案内になる。
+  const fakeNonRep = { id: 1, name: "ミオ", roleKey: "fakeGirl", alive: true };
+  const mimicRep = { id: 2, name: "ユイ", roleKey: "mimic", alive: true };
+  assert.match(
+    Logic.buildPnpNightActionView(fakeNonRep, { rep: mimicRep, repTarget: target, isLast: false, day: 1 }).html,
+    /妨害/
+  );
   // 代表者の入力なし：相談画面
   const consult = Logic.buildPnpNightActionView(mimic, { rep, repTarget: null, isLast: false });
   assert.equal(consult.step, "nightFakeConsult");
@@ -3304,15 +3349,16 @@ test("ブラウザ側のパス＆プレイ夜・投票の表示は共有モジ�
   FB.selectTarget(targetId);
   elements.get("actionBtn").onclick();
   assert.equal(s.pnpNightInputs[h0], targetId);
-  // 非代表者の番：合意確認画面がモジュールと同一。
+  // 非代表者の番：初日は襲撃なしの能力案内画面がモジュールと同一。
   assert.equal(s.pnpStep, "nightCover");
   elements.get("pnpRevealBtn").onclick();
   assert.equal(s.pnpStep, "nightFakeAgree");
-  view = FB.buildPnpNightActionViewLogic(s.players[h1], { rep: s.players[h0], repTarget: s.players[targetId], isLast: true });
+  view = FB.buildPnpNightActionViewLogic(s.players[h1], { rep: s.players[h0], repTarget: s.players[targetId], isLast: true, day: s.day });
+  assert.match(view.html, /初日の夜は、インポスターが2人いるため襲撃できない/);
   assert.equal(elements.get("pnpRoleTitle").textContent, view.title);
   assert.equal(elements.get("pnpPlayerRole").innerHTML, view.html);
   assert.equal(elements.get("pnpConfirmBtn").textContent, view.confirmBtnText);
-  // 合意して能力入力へ：なりすましの盗み見バナーもモジュールと同一。
+  // 確認して能力入力へ：なりすましの盗み見バナーもモジュールと同一。
   elements.get("pnpConfirmBtn").onclick();
   assert.equal(s.pnpStep, "nightFakeAbility");
   view = FB.buildPnpTurnBannerTextLogic(s.players[h1], { index: 1, kind: "night", roleName: "なりすまし", hint: "盗み見：相手の本当の役職を調べる（インポスターの仲間は選べないよ）" });
@@ -4283,6 +4329,13 @@ test("buildOnlineGameView：インポスターはサーバーが送る仲間の�
   assert.equal(view.roleCard.alliesText, "リリ");
   assert.equal(view.hasNightAction, true);
   assert.equal(view.canSelectSelf, false, "襲撃は自分を選べない");
+  // 初日（fixture は day 1）の役職カードには襲撃できない条件が付く。
+  assert.match(view.roleCard.phaseHint, /初日の夜は、インポスターが2人いると襲撃できない/);
+  const day2 = Logic.buildOnlineGameView(onlineGameViewFixture({
+    day: 2,
+    me: { id: 0, name: "ルナ", icon: "🌸", roleKey: "fakeGirl", roleName: "フェイクガール", faction: "インポスター", allies: [{ id: 5, name: "リリ", icon: "🫧" }] },
+  }));
+  assert.equal(day2.roleCard.phaseHint, Logic.ROLES.fakeGirl.nightActionHint);
 });
 
 test("buildOnlineGameView：夜行動のない役職（村ガール）は hasNightAction が false", () => {
