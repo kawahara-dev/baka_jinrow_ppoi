@@ -2480,8 +2480,14 @@
         el("retryBtn").classList.remove("hidden");
         showResults(winTie);
       } else {
+        // 追放時・オンライン（server/game.js resolveVote）と同じ翌日遷移：
+        // 選択と投票済みをリセットし、疑念を1日分減衰させる。
         state.day += 1;
         state.phase = "night";
+        state.selectedId = null;
+        state.players.forEach(p => { p.voted = false; });
+        decaySuspicion(state.players);
+        actionLog(formatActionLog("phaseNightStart", { day: state.day }));
       }
       if (state.phase === "night" && state.mode === "pnp") startPnpNight();
       draw();
@@ -3735,6 +3741,8 @@
   function leaveOnlineRoom() {
     // 試し直しのタイマーが残っていれば消す（抜けたあとに再接続しないように）。
     if (online.reconnectTimer && typeof clearTimeout === "function") clearTimeout(online.reconnectTimer);
+    // 表示中・待ちのカットインを退室後の画面に残さない。
+    clearCutins();
     closeOnlineSocket();
     clearOnlineSession();
     online = {
@@ -4235,6 +4243,7 @@
   el("titleBtn").onclick = () => {
     stopDiscussTimer();
     clearSpeechBubbles();
+    clearCutins();
     el("titleBtn").classList.add("hidden");
     el("retryBtn").classList.add("hidden");
     el("resultPanel").classList.add("hidden");

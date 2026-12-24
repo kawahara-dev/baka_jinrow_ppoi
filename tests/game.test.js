@@ -1831,6 +1831,23 @@ test("結果画面：タイトルに戻るボタンでタイトルへ戻り、�
   assert.equal(elements.get("retryBtn").classList.contains("hidden"), true);
 });
 
+test("タイトル復帰とオンライン退室で表示中・待ちのカットインが消える", () => {
+  const { FB, elements } = loadGame({ seedSettings: BASE_SETTINGS });
+  FB.setupGame();
+  FB.showCutin("表示中", "", "phase");
+  FB.showCutin("待ち", "", "phase");
+  assert.equal(FB.cutinQueueLength, 1);
+  assert.equal(elements.get("cutin").classList.contains("hidden"), false);
+  elements.get("titleBtn").onclick();
+  assert.equal(FB.cutinQueueLength, 0);
+  assert.equal(elements.get("cutin").classList.contains("hidden"), true);
+  FB.showCutin("表示中", "", "phase");
+  FB.showCutin("待ち", "", "phase");
+  FB.leaveOnlineRoom();
+  assert.equal(FB.cutinQueueLength, 0);
+  assert.equal(elements.get("cutin").classList.contains("hidden"), true);
+});
+
 test("キャラモーション第1弾：待機の呼吸と公開イベントのモーションCSSがある", () => {
   const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
   // 待機の呼吸：ステージの歩行者に歩行＋呼吸の2アニメーション

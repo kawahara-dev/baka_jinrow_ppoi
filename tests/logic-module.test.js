@@ -4956,10 +4956,22 @@ test("2キル済みのボマーは追放されると横取りできず、残っ�
 });
 
 test("同数投票は誰も脱落せず翌日の夜へ進む", () => {
-  const { FB, s } = soloGame(["villager", "villager", "villager", "mimic"]);
+  const { FB, s, elements } = soloGame(["villager", "villager", "villager", "mimic"]);
+  // 追放時・オンラインと同じ翌日遷移になること（疑念の減衰・選択と
+  // 投票済みのリセット・夜開始ログ）。同数だけ減衰しない差があった。
+  s.selectedId = 1;
+  s.players.forEach((p) => { p.voted = true; });
+  s.players[1].suspicion = 5;
+  s.players[0].privateSuspicion = { 1: 2 };
   FB.tallyVotes(new Map([[1, 2], [3, 2]]));
   assert.deepEqual([s.phase, s.day, s.executed], ["night", 2, null]);
   assert.equal(s.players.filter((p) => p.alive).length, 4);
+  assert.equal(s.selectedId, null);
+  assert.ok(s.players.every((p) => !p.voted));
+  assert.equal(s.players[1].suspicion, 4);
+  assert.deepEqual(s.players[0].privateSuspicion, { 1: 1 });
+  const lines = elements.get("actionLog").children.map((c) => c.textContent);
+  assert.ok(lines.some((t) => t.includes("2日目")), "夜開始ログが出る");
 });
 
 test("脱落者には投票できず、投票フェーズのまま変わらない", () => {
