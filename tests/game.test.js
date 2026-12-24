@@ -4063,3 +4063,10 @@ test("オンラインの配役プリセットは2項目だけを一度に送信�
   panel.dispatch("click", { target });
   assert.deepEqual(sent, [{ type: "setSettings", settings: { fakeCount: "2", bomber: "on" } }]);
 });
+
+test("CSS: url(\" の引用符が閉じていて、後続のスマホ用ルールが無効にならない", () => {
+  const html = require("node:fs").readFileSync(require("node:path").join(__dirname, "../index.html"), "utf8");
+  const css = html.match(/<style>([\s\S]*?)<\/style>/)[1];
+  const broken = css.split("\n").filter((line) => (line.replace(/\\"/g, "").match(/"/g) || []).length % 2 === 1);
+  assert.deepEqual(broken.map((line) => line.trim().slice(0, 60)), []);
+});
