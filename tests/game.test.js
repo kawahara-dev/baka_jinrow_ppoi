@@ -4070,3 +4070,278 @@ test("CSS: url(\" の引用符が閉じていて、後続のスマホ用ルー�
   const broken = css.split("\n").filter((line) => (line.replace(/\\"/g, "").match(/"/g) || []).length % 2 === 1);
   assert.deepEqual(broken.map((line) => line.trim().slice(0, 60)), []);
 });
+
+// ---- 実機確認表の自動化（受け渡し中の目隠し・スマホ用CSS・入力欄の文字サイズ） ----
+
+// 受け渡し画面が出ている間は、試合画面が必ず隠れている。
+function assertCovered(FB, elements, step, label) {
+  assert.equal(FB.state.pnpStep, step, `${label}: 場面が ${step} になっている`);
+  assert.equal(elements.get("pnpScreen").classList.contains("hidden"), false, `${label}: 受け渡し画面が出ている`);
+  assert.equal(elements.get("gameScreen").classList.contains("hidden"), true, `${label}: 試合画面が隠れている`);
+  if (!step.endsWith("Cover")) return;
+  assert.equal(elements.get("pnpCover").classList.contains("hidden"), false, `${label}: カバーが出ている`);
+  assert.equal(elements.get("pnpRole").classList.contains("hidden"), true, `${label}: 前の人の役職・結果が隠れている`);
+}
+
+// 端末を受け取った人の番では、試合画面だけが出ている（隠しっぱなしの検出用）。
+function assertPlaying(FB, elements, step, label) {
+  assert.equal(FB.state.pnpStep, step, `${label}: 場面が ${step} になっている`);
+  assert.equal(elements.get("pnpScreen").classList.contains("hidden"), true, `${label}: 受け渡し画面が閉じている`);
+  assert.equal(elements.get("gameScreen").classList.contains("hidden"), false, `${label}: 試合画面が出ている`);
+}
+
+// 人間の役職を固定したパス＆プレイを始める。CPU は1人だけインポスターで、残りは村ガール。
+// ハーネスの要素は hidden なしで始まるので、試合画面は「出たまま」の状態から隠されるかを見られる。
+function startCoveredGame(roleKeys) {
+  const { FB, elements } = loadGame({ seedSettings: { ...BASE_SETTINGS, mode: "pnp", humanCount: String(roleKeys.length) } });
+  const click = (id) => elements.get(id).onclick();
+  FB.setupGame();
+  const s = FB.state;
+  const humans = s.humanPlayerIds.map((id) => s.players[id]);
+  const cpus = s.players.filter((p) => !s.humanPlayerIds.includes(p.id));
+  resetToVillagers(FB);
+  humans.forEach((p, i) => { p.roleKey = roleKeys[i]; });
+  cpus[0].roleKey = "fakeGirl";
+  const covered = (step, label) => assertCovered(FB, elements, step, label);
+  const playing = (step, label) => assertPlaying(FB, elements, step, label);
+  const passRoles = () => humans.forEach(() => { click("pnpRevealBtn"); click("pnpConfirmBtn"); });
+  return { FB, elements, click, s, humans, cpus, covered, playing, passRoles };
+}
+
+test("受け渡しの目隠し: 役職確認の間は試合画面が隠れている", () => {
+  const { click, humans, covered } = startCoveredGame(["villager", "villager", "villager"]);
+  humans.forEach((_, i) => {
+    covered("handoff", `P${i + 1} のカバー`);
+    click("pnpRevealBtn");
+    covered("handoff", `P${i + 1} の役職`);
+    click("pnpConfirmBtn");
+  });
+  covered("nightCover", "役職確認のあとの夜のカバー");
+});
+
+test("受け渡しの目隠し: 夜は次の人へ渡すたびに試合画面が隠れる", () => {
+  const { click, s, humans, cpus, covered, playing, passRoles } = startCoveredGame(["apprenticeSeer", "villager", "apprenticeSeer"]);
+  passRoles();
+  s.pnpNightResults[humans[2].id] = ["前夜の結果"];
+  covered("nightCover", "P1 の夜のカバー");
+  click("pnpRevealBtn");
+  playing("nightAction", "P1 の夜行動");
+  s.selectedId = cpus[1].id;
+  click("actionBtn");
+  covered("nightCover", "P1 の行動のあとの P2 のカバー");
+  click("pnpRevealBtn");
+  covered("nightNoAction", "P2 の能力なし画面");
+  click("pnpConfirmBtn");
+  covered("nightCover", "P3 の夜のカバー");
+  click("pnpRevealBtn");
+  covered("nightResult", "P3 の前夜の結果");
+  click("pnpConfirmBtn");
+  playing("nightAction", "P3 の夜行動");
+});
+
+test("受け渡しの目隠し: インポスター2人の合意画面でも試合画面が隠れている", () => {
+  const { click, s, cpus, covered, playing, passRoles } = startCoveredGame(["fakeGirl", "mimic", "villager"]);
+  cpus[0].roleKey = "villager";
+  passRoles();
+  click("pnpRevealBtn");
+  playing("nightAction", "P1（代表者）の夜行動");
+  s.selectedId = cpus[1].id;
+  click("actionBtn");
+  covered("nightCover", "P2 の夜のカバー");
+  click("pnpRevealBtn");
+  covered("nightFakeAgree", "P2 の合意画面");
+  click("pnpConfirmBtn");
+  playing("nightFakeAbility", "P2 の能力入力");
+  s.selectedId = cpus[1].id;
+  click("actionBtn");
+  covered("nightCover", "P2 の能力入力のあとの P3 のカバー");
+});
+
+test("受け渡しの目隠し: 朝の結果確認の間は試合画面が隠れている", () => {
+  const { click, s, humans, covered, elements } = startCoveredGame(["villager", "villager", "villager"]);
+  s.phase = "morning";
+  elements.get("pnpScreen").classList.add("hidden");
+  elements.get("gameScreen").classList.remove("hidden");
+  click("nextBtn");
+  humans.forEach((_, i) => {
+    covered("morningCover", `P${i + 1} の朝のカバー`);
+    click("pnpRevealBtn");
+    covered("morningResult", `P${i + 1} の朝の結果`);
+    click("pnpConfirmBtn");
+  });
+  assert.equal(s.phase, "discussion");
+  assert.equal(elements.get("gameScreen").classList.contains("hidden"), false, "全員の確認後は試合画面に戻る");
+});
+
+test("受け渡しの目隠し: 投票と、投票後の2日目の夜も試合画面が隠れる", () => {
+  const { click, s, humans, cpus, covered, playing, elements } = startCoveredGame(["villager", "villager", "villager"]);
+  s.phase = "discussion";
+  s.pnpStep = null;
+  elements.get("pnpScreen").classList.add("hidden");
+  elements.get("gameScreen").classList.remove("hidden");
+  cpus[1].suspicion = 10; // CPU の票もそろえ、村ガールの CPU を追放して試合を続ける
+  click("nextBtn");
+  assert.equal(s.phase, "vote");
+  humans.forEach((_, i) => {
+    covered("voteCover", `P${i + 1} の投票のカバー`);
+    click("pnpRevealBtn");
+    playing("voteAction", `P${i + 1} の投票`);
+    s.selectedId = cpus[1].id;
+    click("voteBtn");
+  });
+  assert.equal(cpus[1].alive, false);
+  assert.equal(s.day, 2);
+  covered("nightCover", "投票のあとの2日目の夜のカバー");
+});
+
+test("受け渡しの目隠し: マウスの能力を使う人へ渡す間は試合画面が隠れている", () => {
+  const { click, s, humans, covered, playing, elements } = startCoveredGame(["mouse", "villager", "villager"]);
+  s.phase = "discussion";
+  s.pnpStep = null;
+  elements.get("pnpScreen").classList.add("hidden");
+  elements.get("gameScreen").classList.remove("hidden");
+  click("mouseBtn");
+  assert.equal(s.pnpMouseId, humans[0].id);
+  covered("mouseCover", "マウスのカバー");
+  click("pnpRevealBtn");
+  playing("mouseAction", "マウスの対象選び");
+});
+
+// index.html の <style> を「@media の条件・セレクタ・宣言」の一覧にする（外部部品なし）。
+function readStyleRules(html) {
+  const css = html.match(/<style>([\s\S]*?)<\/style>/)[1].replace(/\/\*[\s\S]*?\*\//g, "");
+  const rules = [];
+  const walk = (text, media) => {
+    let start = 0, depth = 0, open = 0, quote = "";
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (quote) { if (c === "\\") i++; else if (c === quote) quote = ""; continue; }
+      if (c === '"' || c === "'") quote = c;
+      else if (c === "{") { if (depth++ === 0) open = i; }
+      else if (c === "}" && --depth === 0) {
+        const head = text.slice(start, open).trim().replace(/\s+/g, " ");
+        const body = text.slice(open + 1, i);
+        start = i + 1;
+        if (head.startsWith("@media")) walk(body, [...media, head.slice(6).trim()]);
+        else if (!head.startsWith("@")) {
+          const decls = body.split(/;(?![^(]*\))/).filter((d) => d.includes(":")).map((d) => {
+            const at = d.indexOf(":");
+            return [d.slice(0, at).trim().toLowerCase(), d.slice(at + 1).trim().replace(/\s+/g, " ")];
+          });
+          rules.push({ media, selectors: head.split(/,(?![^(]*\))/).map((x) => x.trim()), decls });
+        }
+      }
+    }
+    assert.equal(depth, 0, "CSS の波括弧が閉じている");
+  };
+  walk(css, []);
+  return rules;
+}
+
+// @media の条件が、想定した画面で成り立つか。知らない条件は黙って通さず失敗させる。
+function mediaMatches(query, screen) {
+  return query.split(/ and /).every((part) => {
+    const m = part.trim().match(/^\(([a-z-]+): ?([^)]+)\)$/);
+    assert.ok(m, `判定できない @media の条件: ${query}`);
+    const [, name, value] = m;
+    if (name === "min-width") return screen.width >= parseFloat(value);
+    if (name === "max-width") return screen.width <= parseFloat(value);
+    if (name === "min-height") return screen.height >= parseFloat(value);
+    if (name === "max-height") return screen.height <= parseFloat(value);
+    if (name === "orientation") return value === (screen.width > screen.height ? "landscape" : "portrait");
+    if (name === "pointer") return value === "coarse";
+    if (name === "hover") return value === "none";
+    if (name === "prefers-reduced-motion") return value === "no-preference";
+    return assert.fail(`判定できない @media の条件: ${query}`);
+  });
+}
+
+// その画面で最後に効く値。同じセレクタの後勝ちだけを見る（詳細度の比較はしない）。
+function styleValue(rules, screen, selector, prop) {
+  let value = null;
+  for (const rule of rules) {
+    if (!rule.selectors.includes(selector) || !rule.media.every((q) => mediaMatches(q, screen))) continue;
+    for (const [name, v] of rule.decls) {
+      if (name === prop || prop.startsWith(`${name}-`)) value = v;
+    }
+  }
+  return value;
+}
+
+test("受け渡しの目隠し: hidden クラスが付いた画面は必ず消える", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  const hide = readStyleRules(html).filter((r) => r.media.length === 0 && r.selectors.includes(".hidden"));
+  assert.ok(hide.some((r) => r.decls.some(([name, v]) => name === "display" && v === "none !important")));
+});
+
+const PHONE_SCREENS = [
+  { width: 390, height: 844 }, { width: 700, height: 1000 },
+  { width: 844, height: 390 }, { width: 1000, height: 460 },
+];
+
+test("スマホ用CSS: 議論の入力中は操作バーが入力欄に重ならない位置へ戻る", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  const rules = readStyleRules(html);
+  const bar = "#gameScreen > .control-bar";
+  const typing = "#onlineDiscussPanel:not(.hidden):focus-within ~ .control-bar";
+  for (const screen of PHONE_SCREENS) {
+    const at = `${screen.width}×${screen.height}`;
+    // sticky のまま bottom を大きな負の値にすると、貼りつかず元の位置に戻る。
+    assert.equal(styleValue(rules, screen, bar, "position"), "sticky", `${at}: 操作バーは sticky`);
+    assert.equal(styleValue(rules, screen, typing, "bottom"), "-9999px", `${at}: 入力中は画面下に貼りつけない`);
+    assert.equal(styleValue(rules, screen, typing, "transition"), "none", `${at}: 入力を始めたらすぐどける`);
+    // 入力をやめた直後に動くと「発言する」を押し損ねるので、少し待って戻す。
+    assert.match(String(styleValue(rules, screen, bar, "transition")), /^bottom 0s 0\.[1-9]\d*s$/, `${at}: 戻すときは待つ`);
+  }
+  // 上の規則（~）は、入力欄がパネルの中にあり、操作バーがパネルより後ろの兄弟のときだけ効く。
+  const game = html.slice(html.indexOf('<section id="gameScreen"'));
+  const panel = game.match(/\n( *)<div id="onlineDiscussPanel"[\s\S]*?\n\1<\/div>/);
+  assert.ok(panel, "議論パネルがある");
+  assert.match(panel[0], /id="onlineTalkFree"/, "自由入力欄は議論パネルの中にある");
+  const after = game.slice(panel.index + panel[0].length);
+  assert.ok(after.includes(`\n${panel[1]}<div class="control-bar">`), "操作バーは議論パネルより後ろの兄弟");
+});
+
+test("スマホ用CSS: ノッチとホームバーを避ける余白がある", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  const rules = readStyleRules(html);
+  // viewport-fit=cover がないと env(safe-area-inset-*) は 0 になる。
+  assert.match(html, /<meta name="viewport" content="[^"]*viewport-fit=cover[^"]*"/);
+  for (const screen of PHONE_SCREENS) {
+    const at = `${screen.width}×${screen.height}`;
+    assert.match(String(styleValue(rules, screen, "#gameScreen > .control-bar", "bottom")),
+      /env\(safe-area-inset-bottom\)/, `${at}: 操作バーの下の余白`);
+    for (const side of ["left", "right"]) {
+      assert.ok(String(styleValue(rules, screen, ".wrap", `padding-${side}`)).includes(`env(safe-area-inset-${side})`), `${at}: ${side} の余白`);
+    }
+  }
+});
+
+test("スマホ用CSS: 入力欄の文字は16px以上（iPhone の自動拡大を防ぐ）", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  const logic = fs.readFileSync(path.join(__dirname, "..", "game-logic.js"), "utf8");
+  const rules = readStyleRules(html);
+  // 入力欄と、文字サイズを決めているセレクタ。入力欄を増やしたらここにも足す。
+  const fields = { onlineJoinCode: ".online-join input", onlineTalkFree: ".online-talk-free input" };
+  const tags = (html + logic).match(/<(?:input|textarea|select)\b[^>]*>/g) || [];
+  assert.deepEqual(tags.map((tag) => (tag.match(/\bid="([^"]+)"/) || [])[1]).sort(), Object.keys(fields).sort(), "文字サイズを確かめていない入力欄がない");
+  assert.ok(tags.every((tag) => !/\bstyle=/.test(tag)), "入力欄に style 属性で文字サイズを書かない");
+  const toPx = (value) => {
+    const m = value.replace(/\s*!important$/, "").match(/^([\d.]+)(px|rem)$/);
+    assert.ok(m, `px か rem で書く: ${value}`);
+    return parseFloat(m[1]) * (m[2] === "rem" ? 16 : 1);
+  };
+  const sizes = (hit) => rules.flatMap((r) => (r.selectors.some(hit)
+    ? r.decls.filter(([name]) => name === "font-size" || name === "font").map(([, v]) => ({ selector: r.selectors.join(", "), value: v })) : []));
+  // rem の基準（ブラウザ既定の16px）を変えていない。
+  assert.deepEqual(sizes((x) => /^(html|:root)$/.test(x)), [], "html・:root の文字サイズを変えない");
+  for (const [id, selector] of Object.entries(fields)) {
+    assert.ok(sizes((x) => x === selector).length > 0, `${id} の文字サイズが指定されている（既定値は16px未満）`);
+  }
+  // どの画面幅の規則でも、入力欄に当たるものは全部16px以上。
+  const target = /(^|[\s>+~])(input|textarea|select)?(#onlineJoinCode|#onlineTalkFree)?([:.[][^\s>+~]*)?$/;
+  const hitsField = (x) => { const m = x.match(target); return !!(m && (m[2] || m[3])); };
+  for (const { selector, value } of sizes(hitsField)) {
+    assert.ok(toPx(value) >= 16, `${selector} の文字が16px未満: ${value}`);
+  }
+});
