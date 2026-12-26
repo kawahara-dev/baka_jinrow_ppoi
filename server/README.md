@@ -70,7 +70,10 @@ FB_PORT=9000 node server/server.js
   生存中の人間の席だけが送れる。対象は生存中の他人だけ（自分への投票は不可）。
   集計までは送り直して変更できる。生存中の人間全員分が揃うか、開始から
   60秒のタイムアウトで集計する。未入力のまま繋がっている人間は CPU と同じ
-  疑念ベースで選ばれ、切断中の人間は棄権扱い（投票しない）になる。
+  疑念ベースで選ばれ、切断中の人間は棄権扱い（投票しない）になる
+  （投票が始まる前から切断している場合も同じ）。投票の開始時点で生存中の
+  人間が全員切断中なら、戻ってこられるように締め切りまで待ってから集計する
+  （議論の途中で全員が切断して投票へ移った場合も同じ）。
   投票の開始時点で生存中の人間が1人もいなければ、すぐ集計する
 
 サーバー → クライアント：
@@ -124,6 +127,7 @@ FB_PORT=9000 node server/server.js
 試合中の再接続では `reconnected` に現在の player view（`view`）が付く。
 議論中の再接続では議論済み扱いが外れ、戻ってきたらまた議論に参加できる。
 投票中の再接続では棄権扱いが外れ、戻ってきたらまた投票できる。
+決着後の再接続では、`reconnected` に続けて `gameEnded`（結果発表）も本人にだけ届く。
 
 ## ホストの移譲（ロビーでのホスト退出）
 
@@ -138,8 +142,11 @@ FB_PORT=9000 node server/server.js
 
 ## テスト
 
+リポジトリのルートで実行する。`server/tests/` の `*.test.js` をすべて実行するので、
+テストファイルが増えてもこの手順は変えなくてよい。
+
 ```sh
-node --test server/tests/ws.test.js server/tests/rooms.test.js server/tests/game.test.js server/tests/server.test.js server/tests/e2e.test.js
+node --test server/tests/*.test.js
 ```
 
 `server/tests/server.test.js` は実際に HTTP + WebSocket で接続する通しテスト

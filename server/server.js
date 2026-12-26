@@ -103,6 +103,23 @@ function createServer(options = {}) {
     }
   }
 
+  // 部屋に繋がっているソケット。全員が切断中なら空を返す。試合を進める
+  // 処理は、送る相手がいなくても途中で抜けずに次のフェーズまで進める
+  // （抜けると締め切りタイマーが回らず、戻ってきても試合が止まる）。
+  function socketsIn(roomCode) {
+    return roomSockets.get(roomCode) || [];
+  }
+
+  // 同じ席に、このソケットより後から繋いだソケットがあるか。Set は
+  // 追加順に並び、再接続は最後に入るので、同じトークンの最後が今の接続。
+  function isReplaced(socket) {
+    let latest = null;
+    for (const s of socketsIn(socket._roomCode)) {
+      if (s._token === socket._token) latest = s;
+    }
+    return latest !== null && latest !== socket;
+  }
+
   function broadcast(roomCode, obj) {
     const set = roomSockets.get(roomCode);
     if (!set) return;
@@ -189,9 +206,7 @@ function createServer(options = {}) {
     // view も phase "end" になる）。続くなら議論を開始する。
     const winText = checkWin(room.game);
     if (winText) endGame(room.game, winText);
-    const set = roomSockets.get(room.code);
-    if (!set) return;
-    for (const socket of set) {
+    for (const socket of socketsIn(room.code)) {
       const player = room.players.find((p) => p.token === socket._token);
       if (!player) continue;
       const msg = nightResolvedMessage(room.game, result, player.id);
@@ -243,9 +258,7 @@ function createServer(options = {}) {
     if (!room.game || room.game.phase !== "vote") return;
     const result = resolveVote(room.game, random);
     if (!result) return;
-    const set = roomSockets.get(room.code);
-    if (!set) return;
-    for (const socket of set) {
+    for (const socket of socketsIn(room.code)) {
       const player = room.players.find((p) => p.token === socket._token);
       if (!player) continue;
       const msg = result.ended
@@ -300,9 +313,7 @@ function createServer(options = {}) {
     for (const p of room.players) {
       if (!p.connected) markDiscussionDone(room.game, p.id);
     }
-    const set = roomSockets.get(room.code);
-    if (!set) return;
-    for (const socket of set) {
+    for (const socket of socketsIn(room.code)) {
       const player = room.players.find((p) => p.token === socket._token);
       if (!player) continue;
       const msg = discussionStartedMessage(room.game, events, player.id);
@@ -320,16 +331,21 @@ function createServer(options = {}) {
     clearDiscussionTimer(room.code);
     if (!room.game || room.game.phase !== "discussion") return;
     room.game.phase = "vote";
-    const set = roomSockets.get(room.code);
-    if (!set) return;
-    for (const socket of set) {
+    for (const socket of socketsIn(room.code)) {
       const player = room.players.find((p) => p.token === socket._token);
       if (!player) continue;
       const msg = discussionEndedMessage(room.game, player.id);
       if (msg) sendJson(socket, msg);
     }
+    // 投票が始まる前から切断している人間も棄権扱いにする（§7）。
+    // 戻ってきたら reconnect で外れ、また投票できる。
+    for (const p of room.players) {
+      if (!p.connected) markVoteAbstained(room.game, p.id);
+    }
     scheduleVoteTimer(room);
-    if (votesComplete(room.game)) resolveVoteForRoom(room);
+    // 生存中の人間が全員切断中のときは、すぐ集計せず締め切りまで待つ
+    // （待たないと、戻る間もなく何日分も進んで決着することがある）。
+    if (votesComplete(room.game) && room.game.voteAbstained.size === 0) resolveVoteForRoom(room);
   }
 
   function handleMessage(socket, msg) {
@@ -408,6 +424,10 @@ function createServer(options = {}) {
       // 試合中の再接続には現在の player view を再送して復帰させる（§7）。
       if (room.game) reply.view = playerView(room.game, player.id);
       sendJson(socket, reply);
+      // 切断中に決着していたら、結果発表も本人にだけ送り直す
+      // （決着していなければ gameEndedMessage は null を返す）。
+      const ended = room.game && gameEndedMessage(room.game, player.id);
+      if (ended) sendJson(socket, ended);
       broadcast(room.code, roomUpdate(room));
       return;
     }
@@ -597,9 +617,17 @@ function createServer(options = {}) {
         handleMessage(socket, msg);
       }
     });
+    // 終了の合図（close フレーム）なしで相手の通信だけが終わったら、
+    // こちらも閉じる。http サーバーのソケットは相手が終わっても自動では
+    // 閉じず、放っておくと close が起きないため、席が接続中のまま残る。
+    socket.on("end", () => {
+      socket.end();
+    });
     socket.on("close", () => {
       sockets.delete(socket);
-      if (socket._roomCode && socket._token) {
+      // 新しい接続で復帰したあとに古い接続の切断が遅れて届いても、
+      // 席は切断扱いにしない（今の接続が切れたときだけ切断扱いにする）。
+      if (socket._roomCode && socket._token && !isReplaced(socket)) {
         rooms.disconnect(socket._roomCode, socket._token);
         const room = rooms.getRoom(socket._roomCode);
         if (room) {
@@ -608,18 +636,24 @@ function createServer(options = {}) {
           // ようにする。投票中ならその席を棄権扱いにして、残りの投票
           // で集計が進むようにする。戻ってきたら reconnect で現在の
           // view を再送する（投票中なら棄権扱いを外してまた投票できる）。
+          // この切断で議論が終わったときは、棄権扱いと締め切りの扱いを
+          // endDiscussionForRoom が済ませている。続けて投票中の処理まで
+          // 行うと、締め切りを待たずに集計してしまうので else で分ける。
           if (room.game && room.game.phase === "discussion") {
             const player = room.players.find((p) => p.token === socket._token);
             if (player) {
               markDiscussionDone(room.game, player.id);
               if (discussionComplete(room.game)) endDiscussionForRoom(room);
             }
-          }
-          if (room.game && room.game.phase === "vote") {
+          } else if (room.game && room.game.phase === "vote") {
             const player = room.players.find((p) => p.token === socket._token);
             if (player) {
               markVoteAbstained(room.game, player.id);
-              if (votesComplete(room.game)) resolveVoteForRoom(room);
+              // 脱落して見ているだけの人（棄権にならない）が切れても、
+              // 集計のきっかけにはしない。生存中の人間が全員切断中で
+              // 締め切りを待っているときに、待ちを打ち切ってしまうため。
+              const abstained = room.game.voteAbstained.has(player.id);
+              if (abstained && votesComplete(room.game)) resolveVoteForRoom(room);
             }
           }
           broadcast(socket._roomCode, roomUpdate(room));
@@ -632,15 +666,33 @@ function createServer(options = {}) {
     });
   }
 
+  // リクエストのパスを取り出す。読めない URL（"//"・壊れた % 表記・
+  // NUL 文字入り）は null を返す。ここで例外を外へ出すと、サーバーごと
+  // 落ちて全部屋の試合が消える。
+  function parseUrlPath(req) {
+    try {
+      const urlPath = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
+      return urlPath.includes("\0") ? null : urlPath;
+    } catch {
+      return null;
+    }
+  }
+
   function serveStatic(req, res) {
-    const urlPath = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
+    const urlPath = parseUrlPath(req);
+    if (urlPath === null) {
+      res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end("bad request");
+      return;
+    }
     const rel = urlPath === "/" ? "index.html" : urlPath.replace(/^\/+/, "");
     const filePath = path.normalize(path.join(root, rel));
-    // root の外・server/・ドットファイルは配らない。
+    // root の外・server/・ドットで始まるファイルとフォルダの中身
+    // （.git/config など）は配らない。
     if (
       !filePath.startsWith(root + path.sep) ||
       filePath.startsWith(path.join(root, "server") + path.sep) ||
-      path.basename(filePath).startsWith(".")
+      path.relative(root, filePath).split(path.sep).some((part) => part.startsWith("."))
     ) {
       res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
       res.end("not found");
@@ -674,8 +726,7 @@ function createServer(options = {}) {
     serveStatic(req, res);
   });
   server.on("upgrade", (req, socket) => {
-    const urlPath = new URL(req.url, "http://localhost").pathname;
-    if (urlPath !== "/ws") {
+    if (parseUrlPath(req) !== "/ws") {
       socket.destroy();
       return;
     }
