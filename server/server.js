@@ -370,6 +370,19 @@ function createServer(options = {}) {
       });
       return;
     }
+    if (msg.type === "leaveRoom") {
+      const code = socket._roomCode;
+      const token = socket._token;
+      if (!code || isReplaced(socket) || !rooms.leaveRoom(code, token)) return;
+      // 再接続前の古いソケットも含め、消えた席には以後配信しない。
+      for (const s of [...socketsIn(code)]) {
+        if (s._token !== token) continue;
+        detachFromRoom(s);
+        s._token = null;
+      }
+      broadcast(code, roomUpdate(rooms.getRoom(code)));
+      return;
+    }
     if (msg.type === "joinRoom") {
       const result = rooms.joinRoom(msg.code);
       if (result.error) {

@@ -1,6 +1,6 @@
 // Fake Bloom オンライン対戦 フェーズ1：部屋とセッションの管理。
 // ゲームの進行は扱わない。部屋の作成/参加、セッショントークン、
-// キャラの自動割当（入室順に PLAYER_NAMES / PLAYER_ICONS）だけを担う。
+// キャラの自動割当（席番号順に PLAYER_NAMES / PLAYER_ICONS）だけを担う。
 // 秘匿の要：トークンは部屋の参加者本人だけが持つ。再接続の本人確認に使う。
 // publicPlayers() が返す一覧にはトークンを含めないこと。
 "use strict";
@@ -38,7 +38,9 @@ function createRoomStore(deps = {}) {
   }
 
   function addPlayer(room) {
-    const seat = room.players.length;
+    // 席番号順を保ち、途中で空いた席からキャラごと再利用する。
+    let seat = 0;
+    while (room.players[seat]?.id === seat) seat++;
     const character = assignCharacter(seat);
     const player = {
       id: seat,
@@ -47,7 +49,8 @@ function createRoomStore(deps = {}) {
       icon: character.icon,
       connected: true,
     };
-    room.players.push(player);
+    if (!room.players.length) room.hostId = seat;
+    room.players.splice(seat, 0, player);
     return player;
   }
 
@@ -74,7 +77,7 @@ function createRoomStore(deps = {}) {
       players: [],
       game: null,
       // ホストの席。作成時は id 0（部屋を作った人）。ロビーでホストが
-      // 抜けたら disconnect() で移譲先へ移る。
+      // 退室・切断したらほかの参加者に移す。
       hostId: 0,
       settings: normalizeRoomSettings(settings),
     };
@@ -95,9 +98,24 @@ function createRoomStore(deps = {}) {
   function joinRoom(code) {
     const room = rooms.get(normalizeCode(code));
     if (!room) return { error: "room_not_found" };
+    if (room.game) return { error: "game_already_started" };
     if (room.players.length >= MAX_PLAYERS) return { error: "room_full" };
     const player = addPlayer(room);
     return { room, player };
+  }
+
+  function leaveRoom(code, token) {
+    const room = getRoom(code);
+    // 試合中は席を残し、接続状態の更新は切断時に任せる。
+    if (!room || room.game) return false;
+    const index = room.players.findIndex((p) => p.token === token);
+    if (index < 0) return false;
+    const [player] = room.players.splice(index, 1);
+    if (player.id === room.hostId && room.players.length) {
+      const next = room.players.find((p) => p.connected) || room.players[0];
+      room.hostId = next.id;
+    }
+    return true;
   }
 
   function reconnect(code, token) {
@@ -135,6 +153,7 @@ function createRoomStore(deps = {}) {
   return {
     createRoom,
     joinRoom,
+    leaveRoom,
     reconnect,
     disconnect,
     getRoom,

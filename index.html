@@ -3805,6 +3805,8 @@
     if (online.reconnectTimer && typeof clearTimeout === "function") clearTimeout(online.reconnectTimer);
     // 表示中・待ちのカットインを退室後の画面に残さない。
     clearCutins();
+    // 意図的な退室をサーバーへ伝え、ロビーの席を空ける（切断と区別する）。
+    if (online.code) sendOnline({ type: "leaveRoom" });
     closeOnlineSocket();
     clearOnlineSession();
     online = {

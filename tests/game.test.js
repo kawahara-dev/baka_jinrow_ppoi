@@ -4345,3 +4345,12 @@ test("スマホ用CSS: 入力欄の文字は16px以上（iPhone の自動拡大�
     assert.ok(toPx(value) >= 16, `${selector} の文字が16px未満: ${value}`);
   }
 });
+
+test("オンライン退室：開いているソケットに退室を送ってから閉じる", () => {
+  const { FB, socket } = beginOnlineWithSocket();
+  const events = [];
+  socket.send = (msg) => events.push(JSON.parse(msg));
+  socket.close = () => events.push("close");
+  FB.leaveOnlineRoom();
+  assert.deepEqual(events, [{ type: "leaveRoom" }, "close"]);
+});
