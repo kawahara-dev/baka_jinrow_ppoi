@@ -172,3 +172,45 @@ test("試合中はホストが切断してもホストは移らない（試合�
   store.disconnect(room.code, host.token);
   assert.equal(room.hostId, 0);
 });
+
+test("ロビー退室で空いた席とキャラを再利用し、元のトークンでは戻れない", () => {
+  const store = deterministicStore();
+  const { room } = store.createRoom();
+  const guest = store.joinRoom(room.code).player;
+  const last = store.joinRoom(room.code).player;
+  const before = store.publicPlayers(room);
+  assert.equal(store.leaveRoom(room.code, guest.token), true);
+  assert.deepEqual(store.publicPlayers(room), [before[0], before[2]]);
+  const replacement = store.joinRoom(room.code).player;
+  assert.equal(replacement.id, guest.id);
+  assert.deepEqual(store.publicPlayers(room), before);
+  assert.equal(store.reconnect(room.code, last.token).player, last);
+  assert.equal(store.reconnect(room.code, guest.token).error, "bad_token");
+});
+
+test("ホスト退室時は接続中の最も若い席、全員切断中なら残った最も若い席に移す", () => {
+  const store = deterministicStore();
+  const { room, player } = store.createRoom();
+  const first = store.joinRoom(room.code).player;
+  const second = store.joinRoom(room.code).player;
+  const third = store.joinRoom(room.code).player;
+  store.disconnect(room.code, first.token);
+  store.leaveRoom(room.code, player.token);
+  assert.equal(room.hostId, second.id);
+  store.disconnect(room.code, third.token);
+  store.leaveRoom(room.code, second.token);
+  assert.equal(room.hostId, first.id);
+});
+
+test("試合中は新規参加を拒み、退室しても席を残して再接続できる", () => {
+  const store = deterministicStore();
+  const { room, player } = store.createRoom();
+  room.game = {};
+  assert.equal(store.joinRoom(room.code).error, "game_already_started");
+  store.leaveRoom(room.code, player.token);
+  assert.deepEqual(room.players, [player]);
+  assert.equal(player.connected, true);
+  store.disconnect(room.code, player.token);
+  assert.equal(store.reconnect(room.code, player.token).player, player);
+  assert.equal(player.connected, true);
+});

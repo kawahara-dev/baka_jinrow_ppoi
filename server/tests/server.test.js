@@ -1279,3 +1279,47 @@ test("startGame は部屋設定で配役する（fakeCount・bomber が game に
     }
   }, { rooms });
 });
+
+test("ロビー退室をホストに伝え、空席は再利用できるが試合開始後は参加できない", async () => {
+  await withServer(async (port) => {
+    const host = await connectWs(port);
+    const guest = await connectWs(port);
+    const next = await connectWs(port);
+    const hq = messageQueue(host);
+    const gq = messageQueue(guest);
+    const nq = messageQueue(next);
+    try {
+      host.send(JSON.stringify({ type: "createRoom" }));
+      const { code } = await hq.next();
+      const join = JSON.stringify({ type: "joinRoom", code });
+      guest.send(join);
+      const joined = await gq.next();
+      await hq.next();
+      guest.send(JSON.stringify({ type: "leaveRoom" }));
+      guest.close();
+      const update = await withTimeout(hq.next(), 2000, "退室の通知");
+      assert.equal(update.type, "roomUpdate");
+      assert.deepEqual(update.players.map((p) => p.id), [0]);
+      next.send(join);
+      const replacement = await nq.next();
+      assert.equal(replacement.type, "roomJoined");
+      assert.equal(replacement.playerId, joined.playerId);
+      assert.equal(replacement.name, joined.name);
+      assert.equal(replacement.icon, joined.icon);
+      assert.equal((await hq.next()).players.length, 2);
+      host.send(JSON.stringify({ type: "startGame" }));
+      assert.equal((await hq.next()).type, "gameStarted");
+      const late = await connectWs(port);
+      try {
+        late.send(join);
+        assert.deepEqual(await nextMessage(late), { type: "error", error: "game_already_started" });
+      } finally {
+        late.close();
+      }
+    } finally {
+      host.close();
+      guest.close();
+      next.close();
+    }
+  });
+});
