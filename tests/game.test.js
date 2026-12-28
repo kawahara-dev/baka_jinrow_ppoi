@@ -3516,7 +3516,7 @@ function loadOnlineWithFakeSocket(seedStorage) {
   FakeWebSocket.instances = [];
   sandbox.WebSocket = FakeWebSocket;
   sandbox.location = { protocol: "http:", host: "127.0.0.1:8787", hostname: "127.0.0.1" };
-  FB.ONLINE_RECONNECT_DELAYS_MS.splice(0, Infinity, 0, 0, 0, 0);
+  FB.ONLINE_RECONNECT_DELAYS_MS.fill(0);
   return loaded;
 }
 
@@ -3597,7 +3597,7 @@ test("オンライン保存セッション：bad_token で保存値を消して�
   assert.equal(localStorage.getItem(FB.ONLINE_SESSION_KEY), null);
   assert.ok(!elements.get("onlineEntry").classList.contains("hidden"));
   assert.ok(elements.get("onlineLobby").classList.contains("hidden"));
-  assert.equal(elements.get("onlineEntryError").textContent, "サーバーに再接続できませんでした。コードで参加し直してください。");
+  assert.equal(elements.get("onlineEntryError").textContent, "セッションが無効です。コードで参加し直してください。");
 });
 
 test("オンライン再接続：ロビーで切断すると再接続中表示が出て、reconnected でロビーに戻る", () => {
@@ -3666,24 +3666,59 @@ test("オンライン再接続：試合中に切断するとステータス表�
   assert.ok(elements.get("actionBtn").classList.contains("hidden"), "朝は夜行動ボタンが出ない");
 });
 
-test("オンライン再接続：何度も切れると諦めて入口に戻る", async () => {
-  const { FB, elements, localStorage } = beginOnlineWithSocket();
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  FakeWebSocket.instances[0].closeSocket();
-  assert.equal(FB.online.reconnecting, true);
-  // 新しいソケットも開く前に切れる、を繰り返す（待ち時間は 0）。
-  for (let n = 0; n < 5; n++) {
-    const latest = FakeWebSocket.instances[FakeWebSocket.instances.length - 1];
-    latest.closeSocket();
-    await sleep(10);
+test("オンライン再接続：自動再試行の待ち時間は合計60秒", () => {
+  const { FB } = loadGame({ seedSettings: BASE_SETTINGS });
+  assert.deepEqual([...FB.ONLINE_RECONNECT_DELAYS_MS], [1000, 2000, 4000, 8000, 15000, 30000]);
+});
+
+async function exhaustOnlineReconnect() {
+  const loaded = beginOnlineWithSocket();
+  const { FB, socket } = loaded;
+  socket.closeSocket();
+  // 初回と、待ち時間ごとの再試行をすべて失敗させる。
+  for (let n = 0; n <= FB.ONLINE_RECONNECT_DELAYS_MS.length; n++) {
+    assert.equal(FB.online.reconnecting, true);
+    FakeWebSocket.instances[n + 1].closeSocket();
+    await new Promise((resolve) => setTimeout(resolve, 0));
   }
-  // 試し直しを使い切ったので、セッションを消して入口に戻る。
+  return loaded;
+}
+
+test("オンライン再接続：試行を使い切っても席を残し、ボタンで復帰できる", async () => {
+  const { FB, elements, localStorage } = await exhaustOnlineReconnect();
+  const button = elements.get("onlineReconnectBtn");
+  const session = { code: "ABCD", token: "token-1" };
+  FakeWebSocket.instances.at(-1).dispatch("close");
   assert.equal(FB.online.reconnecting, false);
-  assert.equal(FB.online.code, null);
-  assert.equal(localStorage.getItem(FB.ONLINE_SESSION_KEY), null);
+  assert.equal(FB.online.code, session.code);
+  assert.equal(FB.online.token, session.token);
+  assert.deepEqual(JSON.parse(localStorage.getItem(FB.ONLINE_SESSION_KEY)), session);
   assert.ok(!elements.get("onlineEntry").classList.contains("hidden"));
   assert.ok(elements.get("onlineLobby").classList.contains("hidden"));
-  assert.equal(elements.get("onlineEntryError").textContent, "サーバーに再接続できませんでした。コードで参加し直してください。");
+  assert.match(elements.get("onlineEntryError").textContent, /席は残っています。.*再接続を試す/);
+  assert.ok(!button.classList.contains("hidden"));
+  localStorage.removeItem(FB.ONLINE_SESSION_KEY);
+  button.onclick();
+  const retry = FakeWebSocket.instances.at(-1);
+  retry.openSocket();
+  assert.deepEqual(retry.sent.map(m => JSON.parse(m)), [{ type: "reconnect", ...session }]);
+  FB.handleOnlineMessage({ type: "reconnected", ...session, playerId: 0, view: onlineGameViewMessage(0) });
+  assert.ok(button.classList.contains("hidden"));
+  assert.ok(!elements.get("gameScreen").classList.contains("hidden"));
+});
+
+test("オンライン再接続：試行終了後にタイトルを経由しても元の席へ再接続する", async () => {
+  const { FB, elements } = await exhaustOnlineReconnect();
+  elements.get("onlineBackBtn").onclick();
+  assert.equal(FB.loadOnlineSession().token, "token-1");
+  elements.get("onlineBtn").onclick();
+  const retry = FakeWebSocket.instances.at(-1);
+  retry.openSocket();
+  assert.deepEqual(JSON.parse(retry.sent[0]), { type: "reconnect", code: "ABCD", token: "token-1" });
+  FB.handleOnlineMessage({ type: "error", error: "room_not_found" });
+  assert.equal(FB.loadOnlineSession(), null);
+  assert.equal(FB.online.token, null);
+  assert.ok(elements.get("onlineReconnectBtn").classList.contains("hidden"));
 });
 
 test("オンライン再接続：reconnected の代わりに bad_token が届くと試し直しをやめて入口に戻る", () => {
@@ -3697,7 +3732,7 @@ test("オンライン再接続：reconnected の代わりに bad_token が届く
   assert.equal(FB.online.code, null);
   assert.equal(localStorage.getItem(FB.ONLINE_SESSION_KEY), null);
   assert.ok(!elements.get("onlineEntry").classList.contains("hidden"));
-  assert.equal(elements.get("onlineEntryError").textContent, "サーバーに再接続できませんでした。コードで参加し直してください。");
+  assert.equal(elements.get("onlineEntryError").textContent, "セッションが無効です。コードで参加し直してください。");
 });
 
 test("オンライン再接続：部屋に入る前の切断では再接続を試みない", () => {
