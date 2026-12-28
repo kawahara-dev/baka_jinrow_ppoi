@@ -1238,6 +1238,7 @@
         <input id="onlineJoinCode" type="text" inputmode="text" maxlength="4" placeholder="ABCD" autocomplete="off" aria-label="部屋コード">
         <button id="onlineJoinBtn" class="secondary">コードで参加</button>
       </div>
+      <button id="onlineReconnectBtn" class="primary hidden">再接続を試す</button>
       <p id="onlineEntryError" class="online-error" role="alert"></p>
     </div>
     <div id="onlineLobby" class="hidden">
@@ -3216,11 +3217,11 @@
   // 既存の保存形式（fakeBloomSettings 等）には触らない。
   const ONLINE_SESSION_KEY = "fakeBloomOnlineSession";
   // 再接続の待ち時間（ミリ秒）。初回はすぐ試し、だめなら少しずつ
-  // 間を空けて試し直す。全部だめなら諦めて入口に戻す。
+  // 間を空けて試し直す。全部だめでも席は残し、入口から再試行できる。
   // テストではこの配列の中身を 0 に差し替えて待ち時間をなくす。
-  const ONLINE_RECONNECT_DELAYS_MS = [1000, 2000, 4000, 8000];
+  const ONLINE_RECONNECT_DELAYS_MS = [1000, 2000, 4000, 8000, 15000, 30000];
   const ONLINE_RECONNECTING_TEXT = "サーバーとの接続が切れました。再接続中…";
-  const ONLINE_RECONNECT_FAILED_TEXT = "サーバーに再接続できませんでした。コードで参加し直してください。";
+  const ONLINE_RECONNECT_FAILED_TEXT = "サーバーに再接続できませんでした。席は残っています。「再接続を試す」ボタンで戻れます。";
   const ONLINE_ERROR_TEXT = {
     room_not_found: "部屋が見つかりませんでした。コードを確認してください。",
     room_full: "部屋が満員です。",
@@ -3304,7 +3305,11 @@
     }
   }
   function restoreOnlineSession() {
-    if ((online.code && online.token) || online.reconnecting) return false;
+    if (online.reconnecting || online.playerId != null) return false;
+    if (online.code && online.token) {
+      startOnlineReconnect();
+      return true;
+    }
     const session = loadOnlineSession();
     if (!session) return false;
     online.code = session.code;
@@ -3319,7 +3324,7 @@
     if (lobby) lobby.textContent = "";
     // 部屋に入っている（ロビー表示中）かどうかは state で見る。
     // DOM の hidden クラスはテスト用スタブでは初期値が再現されないため使わない。
-    const target = online.code ? lobby : entry;
+    const target = online.playerId != null ? lobby : entry;
     if (target) target.textContent = text || "";
   }
   // ロビーの描画。表示データは共有モジュール（buildOnlineLobbyViewLogic）
@@ -3764,6 +3769,7 @@
   // 現在の view をもらい直す。開けなければ少しずつ間を空けて試し直す。
   function startOnlineReconnect() {
     if (online.reconnecting || !online.code || !online.token) return;
+    el("onlineReconnectBtn").classList.add("hidden");
     online.reconnecting = true;
     online.reconnectAttempts = 0;
     showOnlineReconnecting();
@@ -3790,27 +3796,26 @@
       tryOnlineReconnect();
     }, delay);
   }
-  // 再接続を諦める。セッションを消して入口に戻し、コードでの参加し直しを促す。
+  // 通信失敗では席を残し、入口から手動で再試行できるようにする。
   function failOnlineReconnect() {
-    if (online.reconnectTimer && typeof clearTimeout === "function") clearTimeout(online.reconnectTimer);
-    online.reconnectTimer = null;
-    online.reconnecting = false;
-    hideOnlineReconnecting();
-    leaveOnlineRoom();
+    resetOnlineRoom({ keepSession: true });
     el("onlineScreen").classList.remove("hidden");
     showOnlineError(ONLINE_RECONNECT_FAILED_TEXT);
   }
   function leaveOnlineRoom() {
+    if (online.code) sendOnline({ type: "leaveRoom" });
+    resetOnlineRoom();
+  }
+  function resetOnlineRoom({ keepSession = false } = {}) {
     // 試し直しのタイマーが残っていれば消す（抜けたあとに再接続しないように）。
     if (online.reconnectTimer && typeof clearTimeout === "function") clearTimeout(online.reconnectTimer);
     // 表示中・待ちのカットインを退室後の画面に残さない。
     clearCutins();
-    // 意図的な退室をサーバーへ伝え、ロビーの席を空ける（切断と区別する）。
-    if (online.code) sendOnline({ type: "leaveRoom" });
     closeOnlineSocket();
-    clearOnlineSession();
+    if (!keepSession) clearOnlineSession();
     online = {
-      socket: null, code: null, token: null, playerId: null, hostId: null,
+      socket: null, code: keepSession ? online.code : null, token: keepSession ? online.token : null,
+      playerId: null, hostId: null,
       players: [], settings: null, gameStarted: false, connected: false,
       view: null, selectedId: null, nightSentId: null,
       voteSentId: null, discussionDoneSent: false, mouseUsed: false,
@@ -3822,6 +3827,7 @@
     // 試合中に抜けるときは試合画面も隠す（タイトルへは呼び出し側が戻す）。
     el("gameScreen").classList.add("hidden");
     showOnlineEntry();
+    el("onlineReconnectBtn").classList.toggle("hidden", !keepSession);
   }
   // サーバーからのメッセージを処理する。roomCreated / roomJoined /
   // roomUpdate は公開情報だけを state へ反映する。
@@ -3835,6 +3841,7 @@
       online.players = Array.isArray(msg.players) ? msg.players : [];
       online.settings = msg.settings || null;
       online.gameStarted = false;
+      el("onlineReconnectBtn").classList.add("hidden");
       saveOnlineSession();
       showOnlineLobby();
       return;
@@ -3859,6 +3866,7 @@
       online.hostId = typeof msg.hostId === "number" ? msg.hostId : 0;
       online.players = Array.isArray(msg.players) ? msg.players : [];
       online.settings = msg.settings || null;
+      el("onlineReconnectBtn").classList.add("hidden");
       saveOnlineSession();
       hideOnlineReconnecting();
       if (msg.view) {
@@ -3986,7 +3994,9 @@
       // 再接続中の bad_token / room_not_found は、セッションがもう
       // 使えない合図なので、試し直しをやめて入口に戻す。
       if (online.reconnecting && (msg.error === "bad_token" || msg.error === "room_not_found")) {
-        failOnlineReconnect();
+        resetOnlineRoom();
+        el("onlineScreen").classList.remove("hidden");
+        showOnlineError("セッションが無効です。コードで参加し直してください。");
         return;
       }
       const text = ONLINE_ERROR_TEXT[msg.error] || "通信エラーが発生しました。";
@@ -4042,8 +4052,10 @@
       catch { /* broken frame: ignore */ }
     });
     socket.addEventListener("close", () => {
+      if (socket !== online.socket) return;
       online.socket = null;
       online.connected = false;
+      online._sendQueue = [];
       // 部屋に入る前（入口で切れた場合）は従来どおり何もしない。
       if (!online.code || !online.token) return;
       // 再接続の試し直し中にまた切れたら、次の待ち時間で試す。
@@ -4052,7 +4064,7 @@
         return;
       }
       // 部屋に入ってからの切断は、トークンで自動的に復帰を試みる。
-      startOnlineReconnect();
+      if (online.playerId != null) startOnlineReconnect();
     });
     return true;
   }
@@ -4128,8 +4140,10 @@
   });
   el("onlineDiscussDoneBtn").onclick = () => confirmOnlineDiscussionDone();
   el("onlineLeaveBtn").onclick = () => { leaveOnlineRoom(); };
+  el("onlineReconnectBtn").onclick = restoreOnlineSession;
   el("onlineBackBtn").onclick = () => {
-    leaveOnlineRoom();
+    if (online.code && online.token && online.playerId == null) resetOnlineRoom({ keepSession: true });
+    else leaveOnlineRoom();
     el("onlineScreen").classList.add("hidden");
     el("titleScreen").classList.remove("hidden");
     focusEl("startBtn");
