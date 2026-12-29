@@ -3219,6 +3219,10 @@
   // 再接続の待ち時間（ミリ秒）。初回はすぐ試し、だめなら少しずつ
   // 間を空けて試し直す。全部だめでも席は残し、入口から再試行できる。
   // テストではこの配列の中身を 0 に差し替えて待ち時間をなくす。
+  // 無音検知：サーバーは15秒ごとに heartbeat を送る。入室中に45秒
+  // （3回分）何も届かなければ通信が途絶えたとみなして再接続を始める。
+  // テストでは silenceMs を小さく書き換える。
+  const ONLINE_HEARTBEAT = { silenceMs: 45000 };
   const ONLINE_RECONNECT_DELAYS_MS = [1000, 2000, 4000, 8000, 15000, 30000];
   const ONLINE_RECONNECTING_TEXT = "サーバーとの接続が切れました。再接続中…";
   const ONLINE_RECONNECT_FAILED_TEXT = "サーバーに再接続できませんでした。席は残っています。「再接続を試す」ボタンで戻れます。";
@@ -3260,7 +3264,7 @@
     players: [], settings: null, gameStarted: false, connected: false,
     view: null, selectedId: null, nightSentId: null,
     voteSentId: null, discussionDoneSent: false, mouseUsed: false,
-    reconnecting: false, reconnectAttempts: 0, reconnectTimer: null,
+    reconnecting: false, reconnectAttempts: 0, reconnectTimer: null, silenceTimer: null,
   };
   function isOnlineHost() { return online.playerId !== null && online.playerId === online.hostId; }
   function onlineHostname() {
@@ -3806,7 +3810,12 @@
     if (online.code) sendOnline({ type: "leaveRoom" });
     resetOnlineRoom();
   }
+  function clearOnlineSilenceTimer() {
+    if (online.silenceTimer != null) clearTimeout(online.silenceTimer);
+    online.silenceTimer = null;
+  }
   function resetOnlineRoom({ keepSession = false } = {}) {
+    clearOnlineSilenceTimer();
     // 試し直しのタイマーが残っていれば消す（抜けたあとに再接続しないように）。
     if (online.reconnectTimer && typeof clearTimeout === "function") clearTimeout(online.reconnectTimer);
     // 表示中・待ちのカットインを退室後の画面に残さない。
@@ -3819,7 +3828,7 @@
       players: [], settings: null, gameStarted: false, connected: false,
       view: null, selectedId: null, nightSentId: null,
       voteSentId: null, discussionDoneSent: false, mouseUsed: false,
-      reconnecting: false, reconnectAttempts: 0, reconnectTimer: null,
+      reconnecting: false, reconnectAttempts: 0, reconnectTimer: null, silenceTimer: null,
     };
     el("gameScreen").classList.remove("online-game");
     applyLogFold();
@@ -3832,6 +3841,7 @@
   // サーバーからのメッセージを処理する。roomCreated / roomJoined /
   // roomUpdate は公開情報だけを state へ反映する。
   function handleOnlineMessage(msg) {
+    if (msg && msg.type === "heartbeat") return;
     if (!msg || typeof msg.type !== "string") return;
     if (msg.type === "roomCreated" || msg.type === "roomJoined") {
       online.code = msg.code;
@@ -4048,11 +4058,22 @@
     online.socket = socket;
     socket.addEventListener("open", () => { online.connected = true; });
     socket.addEventListener("message", (event) => {
-      try { handleOnlineMessage(JSON.parse(event.data)); }
-      catch { /* broken frame: ignore */ }
-    });
-    socket.addEventListener("close", () => {
       if (socket !== online.socket) return;
+      try { handleOnlineMessage(JSON.parse(event.data)); }
+      catch { /* 壊れたメッセージは無視する */ }
+      // 入室・復帰の返事を反映してから、次の受信までの時間を測る。
+      if (socket !== online.socket || online.playerId == null || online.reconnecting) return;
+      clearOnlineSilenceTimer();
+      online.silenceTimer = setTimeout(() => {
+        if (socket !== online.socket || online.playerId == null || online.reconnecting) return;
+        try { socket.close(); } catch { /* すでに閉じている */ }
+        // 通信が途絶えて close が届かなくても再接続を始める。
+        handleDisconnect();
+      }, ONLINE_HEARTBEAT.silenceMs);
+    });
+    function handleDisconnect() {
+      if (socket !== online.socket) return;
+      clearOnlineSilenceTimer();
       online.socket = null;
       online.connected = false;
       online._sendQueue = [];
@@ -4065,7 +4086,8 @@
       }
       // 部屋に入ってからの切断は、トークンで自動的に復帰を試みる。
       if (online.playerId != null) startOnlineReconnect();
-    });
+    }
+    socket.addEventListener("close", handleDisconnect);
     return true;
   }
   // ホストの初期設定はタイトル画面の設定を引き継ぐ（部屋設定の4キーだけ）。
