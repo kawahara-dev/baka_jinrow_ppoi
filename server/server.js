@@ -87,6 +87,8 @@ function createServer(options = {}) {
   // 部屋コード → その部屋に繋がっているソケットの集合。
   const roomSockets = new Map();
   const sockets = new Set();
+  const heartbeatIntervalMs = options.heartbeatIntervalMs ?? 15000;
+  const heartbeatTimeoutMs = options.heartbeatTimeoutMs ?? 45000;
   // 部屋コード → 夜の締め切りタイマー。unref しておく（テストで
   // サーバーを閉じたあと、残ったタイマーがプロセスを止めないため）。
   const nightTimers = new Map();
@@ -596,10 +598,12 @@ function createServer(options = {}) {
         `Sec-WebSocket-Accept: ${computeAcceptKey(key)}\r\n\r\n`
     );
     sockets.add(socket);
+    socket._lastReceivedAt = Date.now();
     socket._roomCode = null;
     socket._token = null;
     socket._buffer = Buffer.alloc(0);
     socket.on("data", (chunk) => {
+      socket._lastReceivedAt = Date.now();
       socket._buffer = Buffer.concat([socket._buffer, chunk]);
       let parsed;
       try {
@@ -746,6 +750,27 @@ function createServer(options = {}) {
     handleUpgrade(req, socket);
   });
 
+  if (heartbeatIntervalMs > 0 && heartbeatTimeoutMs > 0) {
+    // ブラウザは ping に自動で応答する。画面側でも無音を検知できるよう、
+    // JavaScript から受け取れるメッセージも送る。
+    const ping = encodeFrame(Buffer.alloc(0), 9);
+    const timer = setInterval(() => {
+      const now = Date.now();
+      for (const socket of sockets) {
+        if (now - socket._lastReceivedAt >= heartbeatTimeoutMs) {
+          socket.destroy();
+          continue;
+        }
+        if (!socket.writable) continue;
+        try {
+          socket.write(ping);
+          sendJson(socket, { type: "heartbeat" });
+        } catch { /* 次の確認で無音なら切断する */ }
+      }
+    }, heartbeatIntervalMs);
+    timer.unref();
+    server.on("close", () => clearInterval(timer));
+  }
   return server;
 }
 

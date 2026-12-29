@@ -4389,3 +4389,49 @@ test("オンライン退室：開いているソケットに退室を送って�
   FB.leaveOnlineRoom();
   assert.deepEqual(events, [{ type: "leaveRoom" }, "close"]);
 });
+
+function enterHeartbeatLobby(t) {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { FB, elements } = loadOnlineWithFakeSocket();
+  assert.equal(FB.ONLINE_HEARTBEAT.silenceMs, 45000);
+  FB.ONLINE_HEARTBEAT.silenceMs = 45;
+  FB.connectOnline();
+  const socket = FakeWebSocket.instances[0];
+  socket.openSocket();
+  const receive = msg => socket.dispatch("message", { data: JSON.stringify(msg) });
+  receive({ type: "heartbeat" });
+  assert.equal(FB.online.silenceTimer, null);
+  receive({ type: "roomCreated", code: "ABCD", token: "token-1", playerId: 0 });
+  return { FB, elements, socket, receive };
+}
+
+test("オンライン無音検知：close が遅れても入室後の無音で一度だけ再接続する", t => {
+  const { FB, socket } = enterHeartbeatLobby(t);
+  socket.close = t.mock.fn();
+  t.mock.timers.tick(45);
+  assert.equal(socket.close.mock.callCount(), 1);
+  assert.equal(FB.online.reconnecting, true);
+  assert.equal(FB.online.silenceTimer, null);
+  socket.closeSocket();
+  const retry = FakeWebSocket.instances[1];
+  retry.openSocket();
+  retry.dispatch("message", { data: '{"type":"heartbeat"}' });
+  assert.equal(FB.online.silenceTimer, null);
+  assert.equal(FakeWebSocket.instances.length, 2);
+  assert.deepEqual(JSON.parse(retry.sent[0]), { type: "reconnect", code: "ABCD", token: "token-1" });
+});
+
+test("オンライン無音検知：定期確認で表示を変えずに期限を延ばし、退室時に解除する", t => {
+  const { FB, elements, receive } = enterHeartbeatLobby(t);
+  for (let i = 0; i < 5; i++) {
+    t.mock.timers.tick(30);
+    receive({ type: "heartbeat" });
+    assert.equal(FB.online.reconnecting, false);
+    assert.equal(elements.get("onlineLobbyError").textContent, "");
+  }
+  assert.ok(FB.online.silenceTimer != null);
+  FB.leaveOnlineRoom();
+  t.mock.timers.tick(60);
+  assert.equal(FB.online.silenceTimer, null);
+  assert.equal(FakeWebSocket.instances.length, 1);
+});

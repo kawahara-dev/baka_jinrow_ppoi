@@ -47,8 +47,9 @@ async function withServer(options, fn) {
     });
     const send = (msg) => ws.send(JSON.stringify(msg));
     send(first);
-    await until(() => got.length > 0, first.type);
-    return { ws, send, got, reply: got[0] };
+    const firstReply = () => got.find(msg => msg.type !== "heartbeat");
+    await until(firstReply, first.type);
+    return { ws, send, got, reply: firstReply() };
   };
   try {
     await fn({ rooms, connect, port: server.address().port });
@@ -270,5 +271,48 @@ test("終了の合図なしで通信だけ終わっても切断に気づき、�
       // 切断に気づけない版でもテストが固まらず不合格で終わるよう、強制切断する。
       raw.resetAndDestroy();
     }
+  });
+});
+
+const heartbeatOptions = { heartbeatIntervalMs: 20, heartbeatTimeoutMs: 100 };
+
+test("無音検知：入室後に pong を返さない席は切断扱いになる", async () => {
+  await withServer(heartbeatOptions, async ({ port, rooms, connect }) => {
+    const host = await connect({ type: "createRoom" });
+    const code = host.reply.code;
+    const room = rooms.getRoom(code);
+    const socket = net.connect(port, "127.0.0.1");
+    let received = Buffer.alloc(0);
+    socket.on("data", chunk => { received = Buffer.concat([received, chunk]); });
+    try {
+      socket.write([
+        "GET /ws HTTP/1.1", "Host: localhost", "Connection: Upgrade", "Upgrade: websocket",
+        "Sec-WebSocket-Version: 13", "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==", "", "",
+      ].join("\r\n"));
+      await until(() => received.includes("\r\n\r\n"), "接続の確立");
+      assert.match(received.toString(), /^HTTP\/1.1 101/);
+      // 入室のテキストだけをマスクして送り、以後は受信だけにする。
+      const body = Buffer.from(JSON.stringify({ type: "joinRoom", code }));
+      const mask = Buffer.from([1, 2, 3, 4]);
+      socket.write(Buffer.concat([
+        Buffer.from([0x81, 0x80 | body.length]), mask,
+        body.map((byte, i) => byte ^ mask[i % 4]),
+      ]));
+      await until(() => room.players[1]?.connected, "入室");
+      await until(() => socket.closed && !room.players[1].connected, "無音の席の切断");
+      assert.ok(received.includes(Buffer.from([0x89, 0])));
+      assert.ok(received.includes('{"type":"heartbeat"}'));
+    } finally {
+      socket.destroy();
+    }
+  });
+});
+
+test("無音検知：自動で pong を返すだけで接続が続く", async () => {
+  await withServer(heartbeatOptions, async ({ connect, rooms }) => {
+    const { ws, got, reply } = await connect({ type: "createRoom" });
+    await until(() => got.filter(msg => msg.type === "heartbeat").length >= 8, "定期確認の継続");
+    assert.equal(ws.readyState, WebSocket.OPEN);
+    assert.equal(rooms.getRoom(reply.code).players[0].connected, true);
   });
 });
