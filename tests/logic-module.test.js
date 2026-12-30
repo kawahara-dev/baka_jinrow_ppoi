@@ -17,6 +17,15 @@ test("game-logic.js は DOM なしの素の Node で require できる", () => {
   assert.equal(typeof Logic.ROLES, "object");
 });
 
+test("全役職のプレイヤー向け文言にプログラムの断片が混ざっていない", () => {
+  const code = /\broleKey\b|\b[a-zA-Z_$][\w$]*\.[a-zA-Z_$][\w$]*|[!=]==?|=>|&&|\|\|/;
+  for (const [key, role] of Object.entries(Logic.ROLES)) {
+    for (const field of ["desc", "guideDesc", "shortDesc", "nightActionHint", "resultInterpretation", "riskNote"]) {
+      assert.doesNotMatch(role[field], code, `${key}.${field} にプログラムの断片がある`);
+    }
+  }
+});
+
 test("ROLES は14役職で、各役職に表示に必要な項目が揃っている", () => {
   const keys = Object.keys(Logic.ROLES);
   assert.equal(keys.length, 14);

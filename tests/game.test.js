@@ -3198,6 +3198,31 @@ test("オンライン議論：discussionStarted で議論パネルが出て、CP
   assert.ok(action.some(t => t.includes("議論が始まったよ")));
 });
 
+test("オンライン議論：自由入力は変換確定の Enter では送らず、通常の Enter で送れる", () => {
+  const { FB, elements } = loadGame({ seedSettings: BASE_SETTINGS });
+  beginOnlineGame(FB, 0);
+  const sent = [];
+  FB.online.socket = { readyState: 1, send(msg) { sent.push(JSON.parse(msg)); } };
+  const discussion = onlineGameViewMessage(0);
+  discussion.phase = "discussion";
+  FB.handleOnlineMessage({ type: "discussionStarted", code: "ABCD", view: discussion, talks: [] });
+
+  const input = elements.get("onlineTalkFree");
+  input.value = "様子見したいな";
+  let prevented = false;
+  const enter = { key: "Enter", preventDefault() { prevented = true; } };
+  for (const ime of [{ isComposing: true }, { isComposing: false, keyCode: 229 }]) {
+    input.dispatch("keydown", { ...enter, ...ime });
+    assert.equal(prevented, false, "変換確定を妨げない");
+    assert.deepEqual(sent, []);
+    assert.equal(input.value, "様子見したいな");
+  }
+  input.dispatch("keydown", enter);
+  assert.equal(prevented, true);
+  assert.deepEqual(sent, [{ type: "talk", text: "様子見したいな" }]);
+  assert.equal(input.value, "");
+});
+
 test("オンライン議論：定型文と自由入力を送れて、議論を終えると投票へ進む", () => {
   const { FB, elements, alerts } = loadGame({ seedSettings: BASE_SETTINGS });
   beginOnlineGame(FB, 0);
