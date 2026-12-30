@@ -4158,6 +4158,8 @@
   });
   el("onlineTalkSendBtn").onclick = () => sendOnlineFreeTalk();
   el("onlineTalkFree").addEventListener("keydown", (event) => {
+    // IME の変換確定に使う Enter は入力欄に任せる。
+    if (event.isComposing || event.keyCode === 229) return;
     if (event.key === "Enter") { event.preventDefault(); sendOnlineFreeTalk(); }
   });
   el("onlineDiscussDoneBtn").onclick = () => confirmOnlineDiscussionDone();
