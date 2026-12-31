@@ -666,11 +666,14 @@ function createServer(options = {}) {
             const player = room.players.find((p) => p.token === socket._token);
             if (player) {
               markVoteAbstained(room.game, player.id);
-              // 脱落して見ているだけの人（棄権にならない）が切れても、
-              // 集計のきっかけにはしない。生存中の人間が全員切断中で
-              // 締め切りを待っているときに、待ちを打ち切ってしまうため。
+              // 生存中の人間が全員切れたら、戻って投票できるよう締め切りまで待つ。
+              // 脱落して見ているだけの人の切断でも集計を早めない。
               const abstained = room.game.voteAbstained.has(player.id);
-              if (abstained && votesComplete(room.game)) resolveVoteForRoom(room);
+              const hasConnectedVoter = room.players.some(({ id, connected }) => {
+                const seat = room.game.players[id];
+                return connected && seat.alive && !seat.isCpu;
+              });
+              if (abstained && hasConnectedVoter && votesComplete(room.game)) resolveVoteForRoom(room);
             }
           }
           broadcast(socket._roomCode, roomUpdate(room));
