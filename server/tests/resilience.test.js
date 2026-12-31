@@ -224,6 +224,44 @@ test("全員切断：議論の途中で全員が切れても、その日の投�
   });
 });
 
+test("全員切断：投票に戻った人が投票せずに再び切れても、締め切りまで待つ", async () => {
+  await withServer({ nightTimeoutMs: 60, voteTimeoutMs: 60000 }, async (ctx) => {
+    const { host, guest, code, room } = await twoPlayers(ctx);
+    host.send({ type: "startGame" });
+    await until(() => room.game && room.game.phase === "discussion", "discussion");
+    guest.ws.close();
+    host.ws.close();
+    await until(() => room.game.phase === "vote", "vote");
+    const reconnect = () => ctx.connect({ type: "reconnect", code, token: host.reply.token });
+    const again = await reconnect();
+    assert.equal(room.game.voteAbstained.has(0), false);
+    again.ws.close();
+    await until(() => !room.players[0].connected, "ホストの再切断");
+    assert.equal(room.game.day, 1);
+    assert.equal(room.game.phase, "vote");
+    assert.equal(room.game.voteAbstained.has(0), true);
+
+    const back = await reconnect();
+    const target = room.game.players.find((p) => p.alive && p.id > 1).id;
+    back.send({ type: "vote", targetId: target });
+    await until(() => back.got.some((m) => m.type === "voteAccepted"), "voteAccepted");
+  });
+});
+
+test("全員切断：投票中に全員が切れても、その日の投票は締め切りまで待つ", async () => {
+  await withServer({ nightTimeoutMs: 60, discussTimeoutMs: 40, voteTimeoutMs: 60000 }, async (ctx) => {
+    const { host, guest, room } = await twoPlayers(ctx);
+    host.send({ type: "startGame" });
+    await until(() => room.game && room.game.phase === "vote", "vote");
+    guest.ws.close();
+    host.ws.close();
+    await until(() => room.players.every((p) => !p.connected), "全員の切断");
+    assert.equal(room.game.day, 1);
+    assert.equal(room.game.phase, "vote");
+    assert.equal(room.game.voteAbstained.size, 2);
+  });
+});
+
 test("全員切断：締め切りを待つ間に脱落済みの人が切れても、集計を早めない", async () => {
   await withServer({ nightTimeoutMs: 100, voteTimeoutMs: 60000 }, async (ctx) => {
     const { host, guest, room } = await twoPlayers(ctx);
