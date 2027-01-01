@@ -4,7 +4,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { computeAcceptKey, encodeFrame, encodeTextFrame, decodeFrames } = require("../ws.js");
+const { MAX_CLIENT_FRAME_BYTES, computeAcceptKey, encodeFrame, encodeTextFrame, decodeFrames } = require("../ws.js");
 
 test("ハンドシェイクの Accept キーは RFC 6455 の例と一致する", () => {
   assert.equal(computeAcceptKey("dGhlIHNhbXBsZSBub25jZQ=="), "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=");
@@ -25,10 +25,24 @@ test("126 バイト以上の payload は拡張長で往復できる", () => {
   assert.equal(frame.subarray(4).toString("utf8"), text);
 });
 
+function clientHeader(len) {
+  if (len < 126) return Buffer.from([0x81, 0x80 | len]);
+  const header = Buffer.alloc(len < 65536 ? 4 : 10);
+  header[0] = 0x81;
+  if (len < 65536) {
+    header[1] = 0x80 | 126;
+    header.writeUInt16BE(len, 2);
+  } else {
+    header[1] = 0x80 | 127;
+    header.writeBigUInt64BE(BigInt(len), 2);
+  }
+  return header;
+}
+
 // クライアントフレーム（マスク付き）を手で組み立てる。
 function maskedClientFrame(text, mask = Buffer.from([1, 2, 3, 4])) {
   const data = Buffer.from(text, "utf8");
-  const header = Buffer.from([0x81, 0x80 | data.length]);
+  const header = clientHeader(data.length);
   const masked = Buffer.alloc(data.length);
   for (let i = 0; i < data.length; i++) masked[i] = data[i] ^ mask[i % 4];
   return Buffer.concat([header, mask, masked]);
@@ -40,6 +54,23 @@ test("マスク付きクライアントフレームを復号できる", () => {
   assert.equal(frames.length, 1);
   assert.equal(frames[0].opcode, 1);
   assert.equal(frames[0].payload.toString("utf8"), "create");
+});
+
+test("126形式で上限を1バイト超えたら宣言長だけで拒否する", () => {
+  assert.throws(() => decodeFrames(clientHeader(MAX_CLIENT_FRAME_BYTES + 1)), /frame too large/);
+});
+
+test("127形式でもマスクキーや payload を待たずに上限超過を拒否する", () => {
+  assert.throws(() => decodeFrames(clientHeader(65536)), /frame too large/);
+});
+
+test("上限ちょうどのマスク付きフレームを復号できる", () => {
+  assert.equal(MAX_CLIENT_FRAME_BYTES, 16384);
+  const text = "a".repeat(MAX_CLIENT_FRAME_BYTES);
+  const { frames, rest } = decodeFrames(maskedClientFrame(text));
+  assert.equal(rest.length, 0);
+  assert.equal(frames.length, 1);
+  assert.equal(frames[0].payload.toString("utf8"), text);
 });
 
 test("途中で届いたフレームは rest に残り、続きと合わせて読める", () => {
