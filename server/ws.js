@@ -7,6 +7,8 @@ const crypto = require("node:crypto");
 
 const WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 
+const MAX_CLIENT_FRAME_BYTES = 16 * 1024;
+
 // RFC 6455 §1.3 の例：
 // Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==
 // Sec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=
@@ -70,6 +72,8 @@ function decodeFrames(buffer) {
       len = Number(big);
       cursor += 8;
     }
+    // 正規のメッセージは小さいため、巨大な宣言長で受信データを溜め込まないよう先に拒否する。
+    if (len > MAX_CLIENT_FRAME_BYTES) throw new Error("frame too large");
     if (!masked) throw new Error("unmasked client frame");
     if (cursor + 4 > buffer.length) break;
     const mask = buffer.subarray(cursor, cursor + 4);
@@ -83,4 +87,4 @@ function decodeFrames(buffer) {
   return { frames, rest: buffer.subarray(offset) };
 }
 
-module.exports = { computeAcceptKey, encodeFrame, encodeTextFrame, decodeFrames };
+module.exports = { MAX_CLIENT_FRAME_BYTES, computeAcceptKey, encodeFrame, encodeTextFrame, decodeFrames };
