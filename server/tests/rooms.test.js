@@ -173,6 +173,19 @@ test("試合中はホストが切断してもホストは移らない（試合�
   assert.equal(room.hostId, 0);
 });
 
+test("ロビーに参加者が残る間は部屋を維持し、最後の1人が退室したら削除する", () => {
+  const store = deterministicStore();
+  const { room, player } = store.createRoom();
+  const guest = store.joinRoom(room.code).player;
+  assert.equal(store.leaveRoom(room.code, player.token), true);
+  assert.equal(store.getRoom(room.code), room);
+
+  assert.equal(store.leaveRoom(room.code, guest.token), true);
+  assert.equal(store.getRoom(room.code), null);
+  assert.equal(store.joinRoom(room.code).error, "room_not_found");
+  assert.equal(store.reconnect(room.code, guest.token).error, "room_not_found");
+});
+
 test("ロビー退室で空いた席とキャラを再利用し、元のトークンでは戻れない", () => {
   const store = deterministicStore();
   const { room } = store.createRoom();
