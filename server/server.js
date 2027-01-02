@@ -382,7 +382,8 @@ function createServer(options = {}) {
         detachFromRoom(s);
         s._token = null;
       }
-      broadcast(code, roomUpdate(rooms.getRoom(code)));
+      const room = rooms.getRoom(code);
+      if (room) broadcast(code, roomUpdate(room));
       return;
     }
     if (msg.type === "joinRoom") {

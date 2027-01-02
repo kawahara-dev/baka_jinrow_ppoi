@@ -111,7 +111,10 @@ function createRoomStore(deps = {}) {
     const index = room.players.findIndex((p) => p.token === token);
     if (index < 0) return false;
     const [player] = room.players.splice(index, 1);
-    if (player.id === room.hostId && room.players.length) {
+    if (room.players.length === 0) {
+      // 空部屋には再接続できる席がなく、残すとホスト不在の部屋に後から参加できてしまう。
+      rooms.delete(room.code);
+    } else if (player.id === room.hostId) {
       const next = room.players.find((p) => p.connected) || room.players[0];
       room.hostId = next.id;
     }
